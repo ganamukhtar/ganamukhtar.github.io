@@ -5,7 +5,7 @@ if (TRY) for (const k in NEXT) { APPS[k] = NEXT[k]; delete NEXT[k]; }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), web = u => /^https:\/\//.test(u ?? '') || TRY && u ? esc(u) : '', link = p => TRY ? p.slice(1) + '.html' : p;
 const ap = (k, m = '') => `<span class="ap ${m}"><svg aria-hidden="true"><use href="#i-${k}"/></svg></span>`;
 const and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1), many = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
-let me = null, busy = '', make = null, add = null, sure = '', shots = [], tk = {}, page = 'home', step = 0, fin = false; const from = /^#from=(\w+)/.exec(location.hash)?.[1];
+let me = null, busy = '', make = null, add = null, sure = '', shots = [], tk = {}, page = 'home', step = 0, fin = false; const from = /^#from-(\w+)/.exec(location.hash)?.[1];
 const mem = { get: k => { try { return localStorage.getItem(k); } catch {} }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
 let skipped = !TRY && mem.get('skip');
 
