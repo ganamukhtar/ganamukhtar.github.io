@@ -25,10 +25,10 @@ async function load(quiet) {
   watch();
 }
 // While posts are on their way, keep them moving and show how they're doing.
-let soon; function watch() {
+let soon, quick = 0; function watch() {
   clearTimeout(soon); if (TRY || !me) return;
-  const fresh = me.jobs.some(j => j.state === 'queued' && stored(j.app) && j.due <= Date.now()); if (!fresh && !me.jobs.some(j => ['getting', 'sending'].includes(j.state))) return;
-  soon = setTimeout(async () => { if (document.hidden || page !== 'home' || busy || sure) return watch(); await call('go', 'POST').catch(() => {}); if (page === 'home' && !busy && !sure) await load(true); else watch(); }, fresh ? 500 : 3000);
+  const next = !TRY && me.jobs.some(leaving); if (!next) quick = 0; if (!next && !me.jobs.some(j => ['getting', 'sending'].includes(j.state))) return;
+  soon = setTimeout(async () => { if (document.hidden || page !== 'home' || busy || sure) return watch(); await call('go', 'POST').catch(() => {}); if (page === 'home' && !busy && !sure) await load(true); else watch(); }, next && quick++ < 3 ? 500 : 3000);
 }
 const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => a === 'ig' || a === 'tt', byHand = () => dst().filter(a => me.store || !stored(a.app));
 // The app's name is enough until someone has two accounts on it.
@@ -48,8 +48,9 @@ function job(j) {
   return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3><div class="to">${(j.state === 'file' ? same(j) : [j]).map(x => ap(x.app)).join('')}<span class="s mut">${esc(line)}</span></div></div><div class="act">${act}</div></div>`;
 }
 
+const leaving = j => j.state === 'queued' && stored(j.app) && j.due <= Date.now() && !!acc(j.account)?.ok; // goes by itself in a moment
 function post(all) { // one row for each post, with every app it went to
-  const j = all[0], due = all.filter(x => x.state === 'queued'), done = all.filter(x => x.state === 'done'), off = busy === j.video ? 'disabled' : '';
+  const j = all[0], due = all.filter(x => x.state === 'queued' && !leaving(x)), done = all.filter(x => x.state === 'done'), off = busy === j.video ? 'disabled' : '';
   const line = done.length ? 'Posted ' + when(Math.max(...done.map(x => x.done))).replace('Just', 'just') : '';
   return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3>${line ? `<span class="s mut">${esc(line)}</span>` : ''}<div class="went">${all.map(x => { const t = `${ap(x.app)}<span>${x.state === 'done' ? web(x.link) ? 'See it' : 'Posted' : STATE[x.state]}</span>`; return x.state === 'done' && web(x.link) ? `<a href="${web(x.link)}" target="_blank" rel="noopener" aria-label="See it on ${APPS[x.app]}">${t}</a>` : `<span title="${esc(x.note ?? '')}">${t}</span>`; }).join('')}</div></div>${due.length ? `<div class="act"><button class="btn sm alt" data-now="${j.video}" ${off}>${off ? 'Sending' : 'Send now'}</button></div>` : ''}</div>`;
 }
