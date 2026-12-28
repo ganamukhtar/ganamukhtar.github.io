@@ -89,7 +89,7 @@ ${n ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
 <h2 class="sec">Posts</h2>${posts.map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}`;
   },
   new() {
-    const all = byHand(), pics = shots.length && shots[0].type.startsWith('image/'), d = all.filter(a => !pics || a.app !== 'yt'); add ??= { to: all.map(a => a.id), vis: 'public', caption: '', opts: {} };
+    const all = byHand(), pics = shots.length && shots[0].type.startsWith('image/'), d = all.filter(a => !pics || a.app !== 'yt'); add ??= { to: [], vis: 'public', caption: '', opts: {} };
     if (!all.length) return `<h1>Add a <em>post</em></h1><p class="mut lead">Connect an app to send to first.</p><a class="btn go" style="margin-top:26px" href="#accounts">Connect your apps</a>`;
     const to = d.filter(a => add.to.includes(a.id)).map(a => a.id), off = busy ? 'disabled' : '';
     return `<h1>Add a <em>post</em></h1><p class="mut lead">Pick it once and it goes everywhere you choose.</p>
