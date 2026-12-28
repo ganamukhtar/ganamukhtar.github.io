@@ -18,9 +18,17 @@ async function call(path, method = 'GET', body, type) {
   if (!r?.ok) throw Object.assign(new Error(d.error ?? 'Can’t reach Acrosspost right now.'), { code: r?.status });
   return d;
 }
-async function load() {
-  try { me = await call('me'); } catch (e) { if (e.code !== 401) toast(e.message); me = e.code === 401 ? false : me; }
-  draw();
+async function load(quiet) {
+  const was = quiet && JSON.stringify(me);
+  try { me = await call('me'); } catch (e) { if (e.code !== 401 && !quiet) toast(e.message); me = e.code === 401 ? false : me; }
+  if (!quiet || JSON.stringify(me) !== was) draw();
+  watch();
+}
+// While posts are on their way, keep them moving and show how they're doing.
+let soon; function watch() {
+  clearTimeout(soon); if (TRY || !me) return;
+  const fresh = me.jobs.some(j => j.state === 'queued' && stored(j.app) && j.due <= Date.now()); if (!fresh && !me.jobs.some(j => ['getting', 'sending'].includes(j.state))) return;
+  soon = setTimeout(async () => { if (document.hidden || page !== 'home' || busy || sure) return watch(); await call('go', 'POST').catch(() => {}); if (page === 'home' && !busy && !sure) await load(true); else watch(); }, fresh ? 500 : 3000);
 }
 const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => a === 'ig' || a === 'tt', byHand = () => dst().filter(a => me.store || !stored(a.app));
 // The app's name is enough until someone has two accounts on it.
