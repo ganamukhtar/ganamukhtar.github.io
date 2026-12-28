@@ -149,7 +149,7 @@ function draw() {
   $('#tabs').hidden = !me || first; $('#mail').textContent = me ? me.email : '';
   for (const a of $('#tabs').children) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   $('#view').innerHTML = me === null ? '<p class="mut">Can’t reach Acrosspost. Refresh to try again.</p>' : first ? setup() : me ? PAGES[page]()
-    : `<div class="enter"><h1>Post once. <em>Acrosspost it everywhere.</em></h1><p class="mut">${TRY ? 'This is how signing up will look. It won’t sign in to anything.' : 'Acrosspost is in testing. Sign in with an email on the test list.'}</p><a class="btn go" href="/connect/login">Continue with Google</a><p class="s mut legal">By continuing, you agree to our <a href="${link('/terms')}">Terms</a> and <a href="${link('/privacy')}">Privacy Policy</a>.</p></div>`;
+    : `<div class="enter"><h1>Post once. <em>Acrosspost it everywhere.</em></h1><p class="mut">${TRY ? 'This is how signing up will look. It won’t sign in to anything.' : 'Acrosspost is invite-only for now. Sign in with the email we invited.'}</p><a class="btn go" href="/connect/login">Continue with Google</a><p class="s mut legal">By continuing, you agree to our <a href="${link('/terms')}">Terms</a> and <a href="${link('/privacy')}">Privacy Policy</a>.</p></div>`;
   if (focus) document.getElementById(focus)?.focus();
 }
 async function doing(name, fn) { busy = name; draw(); try { await fn(); } catch (e) { toast(e.message); } busy = ''; await load(); }
