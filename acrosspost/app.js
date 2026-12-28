@@ -48,7 +48,7 @@ function post(all) { // one row for each post, with every app it went to
 
 // The first few minutes: one question on each screen.
 const ICON = { 1: '<path d="M9.500 14.500l5-5M8 11l-2.500 2.500a3.900 3.900 0 0 0 5.500 5.500L13.500 16.500M10.500 7.500L13 5a3.900 3.900 0 0 1 5.500 5.500L16 13"/>', 2: '<circle cx="5.500" cy="12" r="2.500"/><circle cx="18.500" cy="6" r="2.500"/><circle cx="18.500" cy="18" r="2.500"/><path d="M8 12h3c3 0 2-6 5-6M11 12c3 0 2 6 5 6"/>', 3: '<path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.500 3.500v4h-4M12 8v4l2.500 2"/>', 4: '<path d="M5 12.500l4.500 4.500L19 7.500"/>' };
-const NOTE = { ig: 'Needs a business or creator account', yt: 'Takes videos only', fb: 'Posts to a Page you run', tt: 'You choose who can see each post' };
+const NOTE = { ig: 'Business or creator account, in a Meta business portfolio', yt: 'Takes videos only', fb: 'Posts to a Page you run', tt: 'You choose who can see each post' };
 const setting = () => fin || !skipped && !me.flows.length && !me.jobs.length;
 const fresh = () => ({ src: src()[0]?.id, dests: [], old: false, perDay: 2, vis: 'public', opts: {} });
 function setup() {
