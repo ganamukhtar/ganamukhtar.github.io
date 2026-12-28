@@ -13,12 +13,13 @@
   const go = {
     me(m) { if (m === 'DELETE') { S = blank(); return {}; } if (!S.email) say('Sign in first.', 401); return { ...S, used: S.jobs.filter(j => j.state === 'done').length, jobs: [...S.jobs].sort((a, b) => (b.done ?? b.due) - (a.done ?? a.due)) }; },
     connect(m, app) { if (app === 'login') { S.email = 'you@example.com'; return ''; } const i = id(), c = S.accounts.filter(a => a.app === app).length; S.accounts.push({ id: i, app, name: (NAMES[app] ?? '@yourname') + (c ? ' ' + (c + 1) : ''), ok: 1 }); return i; },
-    accounts(m, i, act) { if (act === 'tiktok') return { name: 'Your name', user: 'yourname', see: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'], comment: true, duet: true, stitch: true, seconds: 600 };
+    accounts(m, i, act, d) { if (act === 'tiktok') return { name: 'Your name', user: 'yourname', see: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'], comment: true, duet: true, stitch: true, seconds: 600 };
+      if (m === 'PATCH') { S.accounts.find(a => a.id === i).vis = d.vis; return; }
       S.accounts = S.accounts.filter(a => a.id !== i); S.jobs = S.jobs.filter(j => j.account !== i); S.flows = S.flows.filter(f => f.src !== i).map(f => ({ ...f, dests: f.dests.filter(x => x !== i) })).filter(f => f.dests.length); },
     flows(m, i, act, d) {
       if (m === 'DELETE') { S.flows = S.flows.filter(f => f.id !== i); return; }
-      if (m === 'PATCH') { S.flows.find(f => f.id === i).active = d.active; return; }
-      const first = !S.flows.length && !S.jobs.length, to = d.dests.filter(x => S.accounts.some(a => a.id === x)); S.flows.unshift({ id: id(), src: d.src, dests: to, active: true, old: d.old, perDay: d.perDay, vis: d.vis, left: d.old ? 86 : 0 });
+      if (m === 'PATCH') { const f = S.flows.find(f => f.id === i); if (d.dests) Object.assign(f, { dests: d.dests, old: d.old, perDay: d.perDay, opts: d.opts, left: d.old ? 86 : 0 }); else f.active = d.active; return; }
+      const first = !S.flows.length && !S.jobs.length, to = d.dests.filter(x => S.accounts.some(a => a.id === x)); S.flows.unshift({ id: id(), src: d.src, dests: to, active: true, old: d.old, perDay: d.perDay, opts: d.opts, left: d.old ? 86 : 0 });
       if (first) POSTS.slice(0, d.old ? 8 : 5).forEach(([c, p], k) => add('v' + p, c, `try/${p}.jpg`, to, k ? 'done' : 'queued', Date.now() - [0, 2 * H, D, 2 * D, 3 * D, 4 * D, 5 * D, 6 * D][k]));
     },
     videos(m, i, act, d) { if (act === 'file') { S.jobs.filter(j => j.video === i).forEach(sent); return; } const v = id(); add(v, d.caption, null, d.to, 'queued', Date.now(), d.kind); return { video: v, jobs: S.jobs.filter(j => j.video === v).map(j => j.id) }; },
