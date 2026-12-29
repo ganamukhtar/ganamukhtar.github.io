@@ -201,11 +201,14 @@ document.addEventListener('submit', e => { e.preventDefault(); if (busy) return;
   else if (e.target.id === 'fc') { const code = $('#code').value; tryIn(async () => { await call('code', 'POST', { code }); way = mailTo = ''; await load(); }); } });
 document.addEventListener('input', e => { if (e.target.id === 'code' && !mailTo.startsWith('review@') && e.target.value.replace(/\D/g, '').length === 6) e.target.form.requestSubmit(); });
 
+// Right after paying: a page for their plan. It stays until they tap Let's go.
+let hail = '', yay; const cheer = async k => { yay ??= await import('./yay.js').catch(() => null); if (!yay) return toast('You’re in'); hail = k; page = 'home'; sheet = ''; $('#toast').hidden = true; draw(); scrollTo(0, 0); };
 function draw() {
   const focus = document.activeElement?.id, first = me && setting(), dlg = $('#dlg');
-  $('#tabs').hidden = $('#hd').hidden = !me || first; $('#you').textContent = me ? me.email[0].toUpperCase() : '';
+  $('#tabs').hidden = $('#hd').hidden = !me || first || !!hail; $('#you').textContent = me ? me.email[0].toUpperCase() : '';
   for (const a of $('#tabs').children) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  $('#view').innerHTML = me === null ? '<p class="mut">Can’t reach Acrosspost. Refresh to try again.</p>' : first ? setup() : me ? PAGES[page]()
+  if (me && hail) { if ($('.yay')?.dataset.k !== hail) $('#view').innerHTML = yay.page(hail, me.plans[hail].price, '<div class="end"><button class="btn" id="letsgo">Let’s go</button></div>'); }
+  else $('#view').innerHTML = me === null ? '<p class="mut">Can’t reach Acrosspost. Refresh to try again.</p>' : first ? setup() : me ? PAGES[page]()
     : hello();
   const s = me && sheet && SHEETS[sheet.split(':')[0]](); if (!s) sheet = '';
   if (s) {
@@ -219,7 +222,7 @@ async function doing(name, fn) { busy = name; draw(); try { await fn(); } catch 
 const twice = (k, fn) => { if (sure === k) { sure = ''; return fn(); } sure = k; draw(); setTimeout(() => { if (sure === k) { sure = ''; draw(); } }, 4000); };
 const said = r => toast(r.state === 'done' ? 'Posted' : r.note ?? 'On its way');
 
-const turn = to => { page = PAGES[to] ? to : 'home'; if (busy) return; make = null; sheet = ''; draw(); scrollTo(0, 0); }, top = () => { draw(); scrollTo(0, 0); };
+const turn = to => { page = PAGES[to] ? to : 'home'; if (busy) return; hail = ''; make = null; sheet = ''; draw(); scrollTo(0, 0); }, top = () => { draw(); scrollTo(0, 0); };
 // After an account is connected, pick up right where the person was.
 function joined(b, i) {
   if (!b || !me) return; if (b.make) { make = b.make; tidyMake(); }
@@ -272,7 +275,8 @@ document.addEventListener('click', e => {
   else if (i === 'pay') doing('pay', () => pays('plan', { to: want }));
   else if (i === 'plan' || i === 'swap' || i === 'quit') { want = ''; open(i); }
   else if (i === 'shut2') shut();
-  else if (i === 'swapgo') { const w = want; doing('pay', async () => { await pays('plan', { to: w }); want = ''; sheet = 'plan'; toast(w === me.plan.id ? 'You’re staying on this plan' : ORDER.indexOf(w) > ORDER.indexOf(me.plan.id) ? 'You’ve moved up' : 'Your price drops next month'); }); }
+  else if (i === 'swapgo') { const w = want; doing('pay', async () => { const had = me.plan.id; await pays('plan', { to: w }); want = ''; if (ORDER.indexOf(w) > ORDER.indexOf(had)) return cheer(w); sheet = 'plan'; toast(w === had ? 'You’re staying on this plan' : 'Your price drops next month'); }); }
+  else if (i === 'letsgo') turn('home');
   else if (i === 'keep' || i === 'quitgo') doing('pay', async () => { await call(i === 'keep' ? 'plan/keep' : 'plan/stop', 'POST'); sheet = 'plan'; toast(i === 'keep' ? 'You’re keeping your plan' : 'Canceled. You won’t be charged again'); });
   else if (i === 'card') doing('pay', () => pays('plan/card'));
   else if (i === 'mk') { make = fresh(); open('src'); }
@@ -358,7 +362,7 @@ const was = TRY ? null : keepFor.get(), back = !TRY && location.hash === '#paid'
 if (back && me) { // Stripe can take a few seconds to tell us
   try { history.replaceState(null, '', '#home'); } catch {} busy = 'pay'; draw();
   for (let n = 0; n < 8 && (!me.plan || me.plan.id === 'free'); n++) { await new Promise(r => setTimeout(r, 2500)); await load(true); }
-  busy = ''; draw(); toast(me.plan && me.plan.id !== 'free' ? 'You’re in. Your workflow is on' : 'Your payment is still going through. Check back in a minute.');
+  busy = ''; if (me.plan && me.plan.id !== 'free') await cheer(me.plan.id); else { draw(); toast('Your payment is still going through. Check back in a minute.'); }
 }
 const had = TRY ? null : await draft.take(); if (was && me && had?.files?.length) { add = had.add; await picked(had.files, true); }
 if (was && me) { joined(was, me.accounts.find(a => a.app === was.app && a.ok && !was.had.includes(a.id))?.id); try { history.replaceState(null, '', '#' + page); } catch {} draw(); }
