@@ -1,6 +1,6 @@
 // On the sample page (try.html) this same code runs with made-up posts, and nothing is sent anywhere.
-const TRY = window.TRY, $ = q => document.querySelector(q), APPS = { tt: 'TikTok', ig: 'Instagram', yt: 'YouTube', fb: 'Facebook' };
-const NEXT = { th: 'Threads', x: 'X', pi: 'Pinterest', li: 'LinkedIn', gd: 'Google Drive', sn: 'Snapchat', bs: 'Bluesky', db: 'Dropbox' };
+const TRY = window.TRY, $ = q => document.querySelector(q), APPS = { tt: 'TikTok', ig: 'Instagram', yt: 'YouTube', fb: 'Facebook', bs: 'Bluesky' };
+const NEXT = { th: 'Threads', x: 'X', pi: 'Pinterest', li: 'LinkedIn', gd: 'Google Drive', sn: 'Snapchat', db: 'Dropbox' };
 if (TRY) for (const k in NEXT) { APPS[k] = NEXT[k]; delete NEXT[k]; }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), web = u => /^https:\/\//.test(u ?? '') || TRY && u ? esc(u) : '', link = p => TRY ? p.slice(1) + '.html' : p;
 const ap = (k, m = '') => `<span class="ap ${m}"><svg aria-hidden="true"><use href="#i-${k}"/></svg></span>`;
@@ -37,7 +37,7 @@ const draft = {
   set: v => draft.run('readwrite', s => s.put(v, 1)), take: async () => { const v = await draft.run('readonly', s => s.get(1)); await draft.run('readwrite', s => s.delete(1)); return v; },
 };
 const keepFor = { get: () => { try { const v = JSON.parse(sessionStorage.getItem('back')); sessionStorage.removeItem('back'); return v; } catch {} }, set: v => { try { sessionStorage.setItem('back', JSON.stringify(v)); } catch {} } };
-const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => a === 'ig' || a === 'tt', byHand = () => dst().filter(a => me.store || !stored(a.app));
+const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => ['ig', 'tt', 'bs'].includes(a), byHand = () => dst().filter(a => me.store || !stored(a.app));
 // The app's name is enough until someone has two accounts on it.
 const label = a => me.accounts.filter(x => x.app === a.app).length > 1 ? `${APPS[a.app]} (${a.name})` : APPS[a.app];
 const when = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? many(Math.round(m / 60), 'hour') + ' ago' : new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
