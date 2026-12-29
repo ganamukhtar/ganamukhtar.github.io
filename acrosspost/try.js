@@ -24,7 +24,7 @@
     },
     videos(m, i, act, d) { if (act === 'file') { S.jobs.filter(j => j.video === i).forEach(sent); return; } const v = id(); add(v, d.caption, null, d.to, 'queued', Date.now(), d.kind); return { video: v, jobs: S.jobs.filter(j => j.video === v).map(j => j.id) }; },
     jobs(m, i, act) { const j = S.jobs.find(x => x.id === i); if (act === 'skip') j.state = 'skipped'; else sent(j); return { state: j.state }; },
-    out() { S.email = ''; },
+    out() { S.email = ''; }, email() {}, code() { S.email = 'you@example.com'; },
   };
   window.TRY = async (path, method = 'GET', body) => { const [w, i, act] = path.split('?')[0].split('/'); await new Promise(r => setTimeout(r, w === 'me' ? 0 : 220)); const out = JSON.parse(JSON.stringify(go[w](method, i, act, body) ?? null)); save(); return out ?? {}; };
 }

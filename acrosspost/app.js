@@ -154,12 +154,26 @@ ${tooLong(c, kind) ? `<p class="bad s">This video is too long for your TikTok ac
   }).join('');
 }
 
+// Signing in: Google, or a code sent to your email.
+let way = '', mailTo = '';
+const hello = () => {
+  const off = busy ? 'disabled' : '', wrap = (h, p, x) => `<div class="enter"><h1>${h}</h1><p class="mut">${p}</p>${x}</div>`;
+  if (way === 'mail') return wrap('What’s your <em>email?</em>', 'We’ll send you a code. No password needed.', `<form class="ways" id="fm"><input id="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" aria-label="Email" value="${esc(mailTo)}" required ${off}><button class="btn" ${off}>${busy ? 'Sending' : 'Send my code'}</button></form><button class="lk" id="toway">Back</button>`);
+  if (way === 'code') return wrap('Check your <em>email</em>', TRY ? 'This is a sample, so any 6 numbers work.' : `If ${esc(mailTo)} is invited, a 6-digit code is on its way. Check spam too.`, `<form class="ways" id="fc"><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="6-digit code" required ${off}><button class="btn" ${off}>${busy ? 'One moment' : 'Sign in'}</button></form><button class="lk" id="tomail">Use a different email</button>`);
+  return wrap('Post once. <em>Acrosspost it everywhere.</em>', TRY ? 'This is how signing up will look. It won’t sign in to anything.' : 'Acrosspost is invite-only for now. Sign in with the email we invited.', `<div class="ways"><a class="btn go" href="/connect/login">Continue with Google</a><button class="btn alt" id="tomail">Continue with email</button></div><p class="s mut legal">By continuing, you agree to our <a href="${link('/terms')}">Terms</a> and <a href="${link('/privacy')}">Privacy Policy</a>.</p>`);
+};
+async function tryIn(fn) { busy = 'in'; draw(); try { await fn(); busy = ''; } catch (e) { busy = ''; toast(e.message); } draw(); $('#code,#email')?.focus(); }
+document.addEventListener('submit', e => { e.preventDefault(); if (busy) return;
+  if (e.target.id === 'fm') { mailTo = $('#email').value.trim(); tryIn(async () => { await call('email', 'POST', { email: mailTo }); way = 'code'; }); }
+  else if (e.target.id === 'fc') { const code = $('#code').value; tryIn(async () => { await call('code', 'POST', { code }); way = mailTo = ''; await load(); }); } });
+document.addEventListener('input', e => { if (e.target.id === 'code' && e.target.value.replace(/\D/g, '').length === 6) e.target.form.requestSubmit(); });
+
 function draw() {
   const focus = document.activeElement?.id, first = me && setting(), dlg = $('#dlg');
   $('#tabs').hidden = $('#hd').hidden = !me || first; $('#you').textContent = me ? me.email[0].toUpperCase() : '';
   for (const a of $('#tabs').children) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   $('#view').innerHTML = me === null ? '<p class="mut">Can’t reach Acrosspost. Refresh to try again.</p>' : first ? setup() : me ? PAGES[page]()
-    : `<div class="enter"><h1>Post once. <em>Acrosspost it everywhere.</em></h1><p class="mut">${TRY ? 'This is how signing up will look. It won’t sign in to anything.' : 'Acrosspost is invite-only for now. Sign in with the email we invited.'}</p><a class="btn go" href="/connect/login">Continue with Google</a><p class="s mut legal">By continuing, you agree to our <a href="${link('/terms')}">Terms</a> and <a href="${link('/privacy')}">Privacy Policy</a>.</p></div>`;
+    : hello();
   const s = me && sheet && SHEETS[sheet.split(':')[0]](); if (!s) sheet = '';
   if (s) {
     const old = $('#sheet').scrollTop; $('#sheet').innerHTML = `<div class="top"><h2 id="dt">${s[0]}</h2><button class="x" id="shut" aria-label="Close" ${busy ? 'disabled' : ''}>×</button></div>${s[1]}`;
@@ -213,6 +227,7 @@ document.addEventListener('click', e => {
   else if (d.dst) { make.dests = flip(make.dests, d.dst); draw(); }
   else if (d.to) { add.to = flip(add.to, d.to); draw(); }
   else if (i === 'old') { make.old = !make.old; draw(); }
+  else if (i === 'tomail' || i === 'toway') { way = i === 'tomail' ? 'mail' : ''; $('#toast').hidden = true; top(); $('#email')?.focus(); }
   else if (i === 'to1') { make = fresh(); top(); }
   else if (i === 'go') { if (isTT(make.dests).length) open('tikflow'); else save(); }
   else if (i === 'on') save();
