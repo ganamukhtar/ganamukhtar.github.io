@@ -8,7 +8,7 @@
   try { S = JSON.parse(sessionStorage.getItem('try')); } catch {}
   S ??= blank(); n = S.n ?? 0;
   const id = () => 's' + ++n, save = () => { S.n = n; try { sessionStorage.setItem('try', JSON.stringify(S)); } catch {} }, say = (m, code) => { throw Object.assign(new Error(m), { code }); };
-  const add = (video, caption, thumb, to, state, at, kind = 'video') => { for (const i of to) S.jobs.push({ id: id(), video, kind, caption, thumb, at, account: i, app: S.accounts.find(a => a.id === i).app, state, due: at, done: state === 'done' ? at : null, link: state === 'done' ? 'sample' : null }); };
+  const add = (video, caption, thumb, to, state, at, kind = 'video') => { for (const i of to) S.jobs.push({ id: id(), video, kind, caption, thumb, at, account: i, app: S.accounts.find(a => a.id === i).app, state: state === 'waits' ? ['tt', 'yt'].includes(S.accounts.find(a => a.id === i).app) ? 'ready' : 'queued' : state, due: at, done: state === 'done' ? at : null, link: state === 'done' ? 'sample' : null }); };
   const sent = j => { j.state = 'done'; j.done = Date.now(); j.link = 'sample'; };
   const go = {
     me(m) { if (m === 'DELETE') { S = blank(); return {}; } if (!S.email) say('Sign in first.', 401); return { ...S, used: S.jobs.filter(j => j.state === 'done').length, jobs: [...S.jobs].sort((a, b) => (b.done ?? b.due) - (a.done ?? a.due)) }; },
@@ -20,10 +20,10 @@
       if (m === 'DELETE') { S.flows = S.flows.filter(f => f.id !== i); return; }
       if (m === 'PATCH') { const f = S.flows.find(f => f.id === i); if (d.dests) Object.assign(f, { dests: d.dests, old: d.old, perDay: d.perDay, opts: d.opts, left: d.old ? 86 : 0 }); else f.active = d.active; return; }
       const first = !S.flows.length && !S.jobs.length, to = d.dests.filter(x => S.accounts.some(a => a.id === x)); S.flows.unshift({ id: id(), src: d.src, dests: to, active: true, old: d.old, perDay: d.perDay, opts: d.opts, left: d.old ? 86 : 0 });
-      if (first) POSTS.slice(0, d.old ? 8 : 5).forEach(([c, p], k) => add('v' + p, c, `try/${p}.jpg`, to, k ? 'done' : 'queued', Date.now() - [0, 2 * H, D, 2 * D, 3 * D, 4 * D, 5 * D, 6 * D][k]));
+      if (first) POSTS.slice(0, d.old ? 8 : 5).forEach(([c, p], k) => add('v' + p, c, `try/${p}.jpg`, to, k ? 'done' : 'waits', Date.now() - [0, 2 * H, D, 2 * D, 3 * D, 4 * D, 5 * D, 6 * D][k]));
     },
     videos(m, i, act, d) { if (act === 'file') { S.jobs.filter(j => j.video === i).forEach(sent); return; } const v = id(); add(v, d.caption, null, d.to, 'queued', Date.now(), d.kind); return { video: v, jobs: S.jobs.filter(j => j.video === v).map(j => j.id) }; },
-    jobs(m, i, act) { const j = S.jobs.find(x => x.id === i); if (act === 'skip') j.state = 'skipped'; else sent(j); return { state: j.state }; },
+    jobs(m, i, act) { const j = S.jobs.find(x => x.id === i); if (act === 'look') return { caption: j.caption, opts: S.flows.find(f => f.opts?.[j.account])?.opts[j.account], files: [{ type: 'photo', url: j.thumb }] }; if (act === 'skip') j.state = 'skipped'; else sent(j); return { state: j.state }; },
     out() { S.email = ''; }, email() {}, code() { S.email = 'you@example.com'; },
   };
   window.TRY = async (path, method = 'GET', body) => { const [w, i, act] = path.split('?')[0].split('/'); await new Promise(r => setTimeout(r, w === 'me' ? 0 : 220)); const out = JSON.parse(JSON.stringify(go[w](method, i, act, body) ?? null)); save(); return out ?? {}; };
