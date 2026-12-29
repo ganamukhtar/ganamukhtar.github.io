@@ -91,8 +91,11 @@ const setting = () => !skipped && !me.flows.length && !me.jobs.length;
 const fresh = () => ({ src: '', dests: [], old: false, perDay: 2, opts: {} });
 const starts = () => [...me.starts].sort((a, b) => (b === from) - (a === from));
 const tidyMake = () => { make ??= fresh(); if (!acc(make.src)) make.src = ''; make.dests = make.dests.filter(i => acc(i) && i !== make.src); };
-// YouTube and TikTok want a yes from the person on every post.
-const asks = l => { const a = [['tt', 'TikTok'], ['yt', 'YouTube']].filter(([k]) => l.some(i => acc(i).app === k)).map(x => x[1]); return a.length ? `<p class="s mut seen">${and(a)} ${a.length > 1 ? 'need' : 'needs'} your OK on each post. We’ll get it ready, then you tap to post.</p>` : ''; };
+// YouTube and TikTok want a yes from the person on every post, until they let workflows post by themselves.
+const alone = () => me.auto ?? [];
+const itself = l => l.map(acc).filter(a => alone().includes(a.app)).map(a => `${a.name} on ${APPS[a.app]}`);
+const asks = l => (itself(l).length ? `<p class="s mut seen">New posts will go to ${esc(and(itself(l)))} by themselves. Pause any time.</p>` : '') + need(l.filter(i => !alone().includes(acc(i).app)));
+const need = l => { const a = [['tt', 'TikTok'], ['yt', 'YouTube']].filter(([k]) => l.some(i => acc(i).app === k)).map(x => x[1]); return a.length ? `<p class="s mut seen">${and(a)} ${a.length > 1 ? 'need' : 'needs'} your OK on each post. We’ll get it ready, then you tap to post.</p>` : ''; };
 const choose = () => `${grid('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? 'A few a day. Skips what’s already there' : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${seen(make.dests)}${asks(make.dests)}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Songs you add inside Instagram stay on Instagram.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length)}`;
 function setup() {
   tidyMake();
@@ -244,7 +247,7 @@ async function look(id, kept) {
 const blankPost = () => ({ to: [], caption: '', opts: {} });
 async function save() { // turns a workflow on, or keeps the changes to one
   const { id, ...f } = make, first = setting(); let ok;
-  await doing('x', async () => { await call(id ? 'flows/' + id : 'flows', id ? 'PATCH' : 'POST', f); ok = 1; sheet = ''; make = null; page = first ? 'home' : 'workflows'; skipped = true; if (!TRY) mem.set('skip', '1'); });
+  await doing('x', async () => { await call(id ? 'flows/' + id : 'flows', id ? 'PATCH' : 'POST', { ...f, auto: alone() }); ok = 1; sheet = ''; make = null; page = first ? 'home' : 'workflows'; skipped = true; if (!TRY) mem.set('skip', '1'); });
   if (ok) { if (first) scrollTo(0, 0); if (id || !needs()) toast(id ? 'Saved' : 'It’s on'); }
 }
 document.addEventListener('click', e => {
