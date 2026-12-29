@@ -141,7 +141,7 @@ const PAGES = {
     const waits = me.jobs.filter(j => ['ready', 'check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
       need = waits.filter((j, n) => j.state !== 'file' || waits.findIndex(x => x.state === 'file' && x.video === j.video) === n), on = me.flows.filter(f => f.active);
     const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v)), tight = me.used >= me.limit * .9; // only up top when they're running out
-    return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts are picked up every 5 minutes.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>
+    return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts show up here in a few minutes.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>
 ${me.late ? `<div class="late"><p><b>Your last payment didn’t go through.</b><br>Update your card to keep posting.</p><button class="btn sm" id="card" ${busy ? 'disabled' : ''}>Update my card</button></div>` : ''}${on.length ? '' : '<a class="btn go" style="margin-top:22px" href="#workflows">Go to workflows</a>'}
 ${n ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
 ${tight ? meter() : ''}
@@ -167,15 +167,20 @@ const tooLong = (c, kind) => kind === 'video' && (sheet === 'look' ? seeing : sh
 // The main button turns into the fix when TikTok can't be reached.
 const ttEnd = (ids, ...a) => { const l = isTT(ids).map(i => tk[i]); return l.some(c => c?.again) ? '<div class="end"><a class="btn" href="/connect/tt" data-again>Connect TikTok again</a></div>' : l.some(c => c?.bad) ? end('tkagain', 'Try again', true) : end(...a); };
 const tiktoksOk = (o, ids, kind) => isTT(ids).every(i => { const c = tk[i], x = opt(o, i); return c?.see?.includes(x.privacy) && !tooLong(c, kind) && (!x.promo || x.brand || x.branded) && !(x.promo && x.branded && x.privacy === 'SELF_ONLY'); });
+// Says why something is gray, so it doesn't look missing. TikTok only leaves out "everyone" when the account is private.
+const gray = (c, kind) => {
+  const priv = !c.see.includes('PUBLIC_TO_EVERYONE'), both = kind === 'photos' ? [] : [!c.duet && 'Duet', !c.stitch && 'Stitch'].filter(Boolean), off = [!c.comment && 'Comment', ...(priv ? [] : both)].filter(Boolean), p = t => `<p class="s mut why">${t}</p>`;
+  return (priv && both.length ? p(`${and(both)} ${both.length > 1 ? 'are' : 'is'} off because @${esc(c.user)} is private. Make it public on TikTok to use ${both.length > 1 ? 'them' : 'it'}.`) : '') + (off.length ? p(`${and(off)} ${off.length > 1 ? 'are' : 'is'} turned off in @${esc(c.user)}’s TikTok settings.`) : '');
+};
 function tiktoks(o, ids, kind) {
   return isTT(ids).map(i => {
     const c = tk[i] ?? (askTikTok(i), tk[i]), x = opt(o, i), own = x.privacy === 'SELF_ONLY', paid = x.promo && x.branded;
     if (!c.see) return `<div class="tk"><h3>${ap('tt', 'm')}${esc(acc(i).name)}</h3><p class="s ${c.bad ? 'bad' : 'mut'}">${esc(c.bad ?? 'Checking with TikTok')}</p></div>`;
     const box = (k, t, off, s) => `<button class="ck" id="${k}-${i}" role="checkbox" data-tk="${i}:${k}" aria-checked="${!!x[k] && !off}" ${off || busy ? 'disabled' : ''}><i></i><span>${t}${s ? `<small>${s}</small>` : ''}</span></button>`;
     return `<div class="tk"><h3>${ap('tt', 'm')}Posting to ${esc(c.name)} <span class="mut">@${esc(c.user)}</span></h3>
-<label class="field" for="see-${i}">Who can see it on TikTok</label><select id="see-${i}" data-see="${i}" ${busy ? 'disabled' : ''}><option value="" ${x.privacy ? '' : 'selected'} disabled>Choose one</option>${c.see.map(k => `<option value="${k}" ${k === x.privacy ? 'selected' : ''} ${k === 'SELF_ONLY' && paid ? 'disabled' : ''}>${SEE[k] ?? k}</option>`).join('')}</select>${paid ? '<p class="s mut">Branded content visibility cannot be set to private.</p>' : ''}
-<h4 class="field">Let people</h4><div class="cks">${box('comment', 'Comment', !c.comment)}${kind === 'photos' ? '' : box('duet', 'Duet', !c.duet) + box('stitch', 'Stitch', !c.stitch)}</div>
-${kind === 'video' ? '' : box('music', 'Let TikTok add music to photo posts')}
+<label class="field" for="see-${i}">Who can see it on TikTok</label><select id="see-${i}" data-see="${i}" ${busy ? 'disabled' : ''}><option value="" ${c.see.includes(x.privacy) ? '' : 'selected'} disabled>Choose one</option>${c.see.map(k => `<option value="${k}" ${k === x.privacy ? 'selected' : ''} ${k === 'SELF_ONLY' && paid ? 'disabled' : ''}>${SEE[k] ?? k}</option>`).join('')}</select>${paid ? '<p class="s mut">Branded content visibility cannot be set to private.</p>' : ''}
+<h4 class="field">Let people</h4><div class="cks">${box('comment', 'Comment', !c.comment)}${kind === 'photos' ? '' : box('duet', 'Duet', !c.duet) + box('stitch', 'Stitch', !c.stitch)}</div>${gray(c, kind)}
+${kind === 'video' ? '' : box('music', kind === 'photos' ? 'Add a song' : 'Add a song to photo posts', false, kind === 'photos' ? 'TikTok picks the song.' : 'TikTok picks the song. Your videos keep their own sound.')}
 ${box('promo', 'This promotes a brand, product or service')}${x.promo ? `<div class="sub">${box('brand', 'Your brand', false, 'You’re promoting yourself or your own business')}${box('branded', 'Branded content', own, own ? 'Branded content visibility cannot be set to private.' : 'You’re promoting someone else’s business')}<p class="s mut">${x.brand || paid ? `Your photo/video will be labeled as '${paid ? 'Paid partnership' : 'Promotional content'}'` : 'You need to indicate if your content promotes yourself, a third party, or both.'}</p></div>` : ''}
 ${tooLong(c, kind) ? `<p class="bad s">This video is too long for your TikTok account. The most it takes is ${Math.floor(c.seconds / 60)} minutes.</p>` : ''}
 <p class="s">By posting, you agree to TikTok's ${paid ? '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Branded Content Policy</a> and ' : ''}<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>.</p><p class="s mut">It can take a few minutes to show up on your profile.</p></div>`;
@@ -343,7 +348,11 @@ const note = () => { const m = /^#note=(.*)/.exec(location.hash); if (m) { toast
 addEventListener('pageshow', e => { if (e.persisted && busy === 'pay') { busy = ''; load(); } }); // came back from Stripe with the back button
 addEventListener('hashchange', () => { note(); turn(location.hash.slice(1)); });
 addEventListener('popstate', () => turn(location.hash.slice(1)));
-document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !busy && !make && !sheet) load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !busy && !make && !sheet) load().then(fresher); });
+// New posts show up by themselves while Home is open.
+const quiet = () => !TRY && !!me && !document.hidden && page === 'home' && !busy && !sheet && !sure && me.flows.some(f => f.active);
+async function fresher() { if (quiet()) await call('check', 'POST').then(() => quiet() && load(true)).catch(() => {}); }
+setInterval(fresher, 60e3);
 note(); if (PAGES[location.hash.slice(1)]) page = location.hash.slice(1);
 const was = TRY ? null : keepFor.get(), back = !TRY && location.hash === '#paid'; await load();
 if (back && me) { // Stripe can take a few seconds to tell us
@@ -353,3 +362,4 @@ if (back && me) { // Stripe can take a few seconds to tell us
 }
 const had = TRY ? null : await draft.take(); if (was && me && had?.files?.length) { add = had.add; await picked(had.files, true); }
 if (was && me) { joined(was, me.accounts.find(a => a.app === was.app && a.ok && !was.had.includes(a.id))?.id); try { history.replaceState(null, '', '#' + page); } catch {} draw(); }
+void fresher();
