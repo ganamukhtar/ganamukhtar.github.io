@@ -5,7 +5,7 @@ if (TRY) for (const k in NEXT) { APPS[k] = NEXT[k]; delete NEXT[k]; }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), web = u => /^https:\/\//.test(u ?? '') || TRY && u ? esc(u) : '', link = p => TRY ? p.slice(1) + '.html' : p;
 const ap = (k, m = '') => `<span class="ap ${m}"><svg aria-hidden="true"><use href="#i-${k}"/></svg></span>`;
 const and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1), many = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
-let me = null, busy = '', make = null, add = null, sure = '', shots = [], media = [], tk = {}, page = 'home', sheet = ''; const from = /^#from-(\w+)/.exec(location.hash)?.[1];
+let anyone = false, me = null, busy = '', make = null, add = null, sure = '', shots = [], media = [], tk = {}, page = 'home', sheet = ''; const from = /^#from-(\w+)/.exec(location.hash)?.[1];
 const mem = { get: k => { try { return localStorage.getItem(k); } catch {} }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
 let skipped = !TRY && mem.get('skip');
 
@@ -15,12 +15,12 @@ async function call(path, method = 'GET', body, type) {
   const file = body instanceof Blob;
   const r = await fetch('/api/' + path, { method, headers: body ? { 'Content-Type': file ? type : 'application/json' } : {}, body: file ? body : body && JSON.stringify(body) }).catch(() => null);
   const d = await r?.json().catch(() => ({})) ?? {};
-  if (!r?.ok) throw Object.assign(new Error(d.error ?? 'Can’t reach Acrosspost right now.'), { code: r?.status });
+  if (!r?.ok) throw Object.assign(new Error(d.error ?? 'Can’t reach Acrosspost right now.'), { code: r?.status, open: d.open });
   return d;
 }
 async function load(quiet) {
   const was = quiet && JSON.stringify(me);
-  try { me = await call('me'); } catch (e) { if (e.code !== 401 && !quiet) toast(e.message); me = e.code === 401 ? false : me; }
+  try { me = await call('me'); } catch (e) { if (e.code !== 401 && !quiet) toast(e.message); me = e.code === 401 ? false : me; anyone = e.open; }
   if (!quiet || JSON.stringify(me) !== was) draw();
   watch();
 }
@@ -72,6 +72,14 @@ const vis = a => `<label class="field" for="vis">Who can see new videos</label><
 const seen = l => { const o = l.map(acc).filter(a => a.app === 'yt' && (a.vis ?? 'public') !== 'public'), open = l.some(i => acc(i).app !== 'tt' && !o.includes(acc(i))); // TikTok asks on its own page
   return open || o.length ? `<p class="s mut seen">${[open && 'Everyone can see these posts.', ...o.map(a => `${esc(label(a))}: ${VIS[a.vis].toLowerCase()}.`)].filter(Boolean).join(' ')}</p>` : ''; };
 
+// Plans. Paying, cards and receipts are all on Stripe's own pages.
+let want = ''; const needs = () => !!me?.pay && !me.plan, day = t => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric' }), ORDER = ['me', 'few', 'agency'];
+const reach = p => p.per === 1 ? 'One account on each app' : p.per > 99 ? 'Unlimited accounts' : `Up to ${p.per} accounts on each app`;
+const plans = skip => `<div class="size">${ORDER.filter(k => k !== skip).map(k => { const p = me.plans[k]; return `<button data-plan="${k}" id="plan-${k}" aria-pressed="${want === k}" ${busy ? 'disabled' : ''}><span><b>${p.name}</b><small>${reach(p)}<br>${p.posts.toLocaleString()} posts a month</small></span><strong>$${p.price}</strong></button>`; }).join('')}</div>`;
+const picker = () => `<div class="first"><h1>${me.had ? 'Pick up where <em>you left off.</em>' : 'You’re all set. <em>Pick your plan.</em>'}</h1><p class="lead mut">Every plan gets everything. You can switch or cancel anytime.</p><div style="margin-top:24px">${plans()}</div>${end('pay', want ? `Pay $${me.plans[want].price} and start` : 'Pick a plan', want)}<p class="s mut mid">Renews every month until you cancel. Have a code? Add it on the next page.</p></div>`;
+const full = k => !!me.plan && me.accounts.filter(a => a.app === k && a.ok).length >= me.plan.per;
+const pays = async (path, body) => { const d = await call(path, 'POST', body); if (d.url) { location.href = d.url; await new Promise(() => {}); } }; // stays busy while Stripe's page opens
+
 // Setting up the first workflow: two questions.
 const setting = () => !skipped && !me.flows.length && !me.jobs.length;
 const fresh = () => ({ src: '', dests: [], old: false, perDay: 2, opts: {} });
@@ -101,7 +109,14 @@ const SHEETS = {
   tikflow: () => ['One more for TikTok', `<p class="mut">TikTok wants you to choose these yourself.</p>${tiktoks(make, make.dests)}${end('on', make.id ? 'Save' : 'Turn it on', make.src && make.dests.length && tiktoksOk(make, make.dests))}${setting() ? '' : '<button class="lk" id="toflow">Back</button>'}`],
   add: () => ['Add an account', `<p class="mut">You sign in on the app’s own page. We never see your password.</p>${grid('add', null, { again: true })}${later()}`],
   acc: () => { const a = acc(sheet.slice(4)); return a ? [APPS[a.app], `<p class="mut">${esc(a.name)}</p>${a.ok ? '' : '<p class="bad" style="margin-top:8px">Needs connecting again.</p>'}${a.app === 'yt' ? vis(a) : ''}${me.ready[a.app] ? `<a class="btn wide" href="/connect/${a.app}">${a.ok ? `Add another ${APPS[a.app]}` : 'Connect again'}</a>` : ''}<button class="btn alt wide" id="rm" style="margin-bottom:18px" ${busy ? 'disabled' : ''}>${sure === 'rm' ? 'Tap again to remove' : 'Remove this one'}</button>`] : null; },
-  you: () => ['You', `<p class="mut">${esc(me.email)}</p>${meter()}<div class="menu"><a class="line" href="mailto:hello@acrosspost.com"><b class="g">Get help</b></a><a class="line" href="${link('/terms')}"><b class="g">Terms</b></a><a class="line" href="${link('/privacy')}"><b class="g">Privacy</b></a><button class="line" id="out"><b class="g">Sign out</b></button><button class="line bad" id="wipe"><b>${sure === 'wipe' ? 'Tap again to delete everything' : 'Delete my account and data'}</b></button></div>`],
+  plan: () => { const p = me.plan; if (!p) return null; const free = p.id === 'free', now = p.next ? me.plans[p.next] : null;
+    return ['Your plan', `<b>${p.name}</b>${free ? '' : `<div class="now"><strong>$${p.price}</strong><span class="mut">a month</span></div>`}<p class="mut">${reach(me.plans[free ? 'agency' : p.id])}. ${free ? 'You won’t be charged.' : me.late ? 'Your last payment didn’t go through.' : p.ends ? `Ends ${day(p.to)}.` : now ? `Changes to ${now.name}, $${now.price}, on ${day(p.to)}.` : `Next payment ${day(p.to)}.`}</p>${end(me.late ? 'card' : p.ends ? 'keep' : 'swap', me.late ? 'Update my card' : p.ends ? 'Keep my plan' : 'Switch plan', true)}${free ? '' : `${me.late ? '' : '<button class="lk" id="card">Change card or see receipts</button>'}${p.ends ? '' : '<button class="lk" id="quit">Cancel plan</button>'}`}`]; },
+  swap: () => { const p = me.plan; if (!p) return null; const up = ORDER.indexOf(want) > ORDER.indexOf(p.id);
+    return ['Switch plan', `<p class="mut" style="margin-bottom:16px">${p.id === 'free' ? 'You’ll pay on the next page.' : 'Moving up? You pay the difference now. Moving down? Your price drops next month.'}</p>${plans(p.next ? '' : p.id)}${end('swapgo', !want ? 'Pick a plan' : want === p.id ? `Stay on $${me.plans[want].price}` : p.id === 'free' ? `Pay $${me.plans[want].price} and start` : up ? `Switch to $${me.plans[want].price} now` : `Switch to $${me.plans[want].price} on ${day(p.to)}`, want && want !== p.next)}`]; },
+  quit: () => me.plan ? ['Cancel your plan?', `<p class="mut">You can keep posting until ${day(me.plan.to)}. After that, your workflows pause and nothing gets deleted.</p>${end('shut2', 'Keep my plan', true)}<button class="lk bad" id="quitgo" ${busy ? 'disabled' : ''}>Cancel it</button>`] : null,
+  more: () => { const k = sheet.slice(5), p = me.plan, to = me.plans[ORDER.find(x => me.plans[x].per > (p?.per ?? 0))]; if (!p || !to) return null;
+    return [`Another ${APPS[k]}?`, `<div class="duo">${ap(k)}<b>+</b>${ap(k)}</div><p class="mut">Your plan has ${p.per === 1 ? 'one account' : p.per + ' accounts'} on each app. For $${to.price} a month you get ${to.per > 99 ? 'unlimited accounts' : `up to ${to.per} on each`} and ${to.posts.toLocaleString()} posts.</p>${end('swap', 'See plans', true)}<button class="lk" id="shut2">Not now</button>`]; },
+  you: () => ['You', `<p class="mut">${esc(me.email)}</p>${meter()}<div class="menu">${me.pay && me.plan ? `<button class="line" id="plan"><b class="g">Your plan</b><span class="mut">${me.plan.id === 'free' ? 'Free' : `$${me.plan.price} a month`}</span><span class="chev" aria-hidden="true">›</span></button>` : ''}<a class="line" href="mailto:hello@acrosspost.com"><b class="g">Get help</b></a><a class="line" href="${link('/terms')}"><b class="g">Terms</b></a><a class="line" href="${link('/privacy')}"><b class="g">Privacy</b></a><button class="line" id="out"><b class="g">Sign out</b></button><button class="line bad" id="wipe"><b>${sure === 'wipe' ? me.plan?.price && me.plan.id !== 'free' ? 'Tap again to delete everything and end your plan' : 'Tap again to delete everything' : 'Delete my account and data'}</b></button></div>`],
 };
 function open(name) { if (!sheet) { sure = ''; $('#toast').hidden = true; } sheet = name; draw(); $('#sheet').scrollTop = 0; }
 function shut() { if (busy) return; sheet = ''; sure = ''; if (me && !setting()) make = null; $('#dlg').close(); document.body.append($('#toast')); draw(); watch(); }
@@ -112,11 +127,12 @@ const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'se
 const PAGES = {
   home() {
     if (!me.flows.length && !me.jobs.length) return `<h1>Let’s get you <em>set up</em></h1><p class="mut lead">Two quick questions, then your posts send themselves.</p><button class="btn go" style="margin-top:26px" id="resume">Start</button>`;
+    if (needs()) return picker();
     const waits = me.jobs.filter(j => ['check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
       need = waits.filter((j, n) => j.state !== 'file' || waits.findIndex(x => x.state === 'file' && x.video === j.video) === n), on = me.flows.filter(f => f.active);
     const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v)), tight = me.used >= me.limit * .9; // only up top when they're running out
     return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts are picked up every 5 minutes.' : 'Turn on a workflow and new posts will send themselves.'}</p>
-${on.length ? '' : '<a class="btn go" style="margin-top:22px" href="#workflows">Go to workflows</a>'}
+${me.late ? `<div class="late"><p><b>Your last payment didn’t go through.</b><br>Update your card to keep posting.</p><button class="btn sm" id="card" ${busy ? 'disabled' : ''}>Update my card</button></div>` : ''}${on.length ? '' : '<a class="btn go" style="margin-top:22px" href="#workflows">Go to workflows</a>'}
 ${n ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
 ${tight ? meter() : ''}
 <h2 class="sec">Posts</h2>${posts.map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}${tight ? '' : meter()}`;
@@ -159,8 +175,8 @@ let way = '', mailTo = '';
 const hello = () => {
   const off = busy ? 'disabled' : '', wrap = (h, p, x) => `<div class="enter"><h1>${h}</h1><p class="mut">${p}</p>${x}</div>`;
   if (way === 'mail') return wrap('What’s your <em>email?</em>', 'We’ll send you a code. No password needed.', `<form class="ways" id="fm"><input id="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" aria-label="Email" value="${esc(mailTo)}" required ${off}><button class="btn" ${off}>${busy ? 'Sending' : 'Send my code'}</button></form><button class="lk" id="toway">Back</button>`);
-  if (way === 'code') return wrap('Check your <em>email</em>', TRY ? 'This is a sample, so any 6 numbers work.' : `If ${esc(mailTo)} is invited, a 6-digit code is on its way. Check spam too.`, `<form class="ways" id="fc"><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="6-digit code" required ${off}><button class="btn" ${off}>${busy ? 'One moment' : 'Sign in'}</button></form><button class="lk" id="tomail">Use a different email</button>`);
-  return wrap('Post once. <em>Acrosspost it everywhere.</em>', TRY ? 'This is how signing up will look. It won’t sign in to anything.' : 'Acrosspost is invite-only for now. Sign in with the email we invited.', `<div class="ways"><a class="btn go" href="/connect/login">Continue with Google</a><button class="btn alt" id="tomail">Continue with email</button></div><p class="s mut legal">By continuing, you agree to our <a href="${link('/terms')}">Terms</a> and <a href="${link('/privacy')}">Privacy Policy</a>.</p>`);
+  if (way === 'code') return wrap('Check your <em>email</em>', TRY ? 'This is a sample, so any 6 numbers work.' : anyone ? `We sent a 6-digit code to ${esc(mailTo)}. Check spam too.` : `If ${esc(mailTo)} is invited, a 6-digit code is on its way. Check spam too.`, `<form class="ways" id="fc"><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="6-digit code" required ${off}><button class="btn" ${off}>${busy ? 'One moment' : 'Sign in'}</button></form><button class="lk" id="tomail">Use a different email</button>`);
+  return wrap('Post once. <em>Acrosspost it everywhere.</em>', TRY ? 'This is how signing up will look. It won’t sign in to anything.' : anyone ? 'Sign in or make an account. It takes a minute.' : 'Acrosspost is invite-only for now. Sign in with the email we invited.', `<div class="ways"><a class="btn go" href="/connect/login">Continue with Google</a><button class="btn alt" id="tomail">Continue with email</button></div><p class="s mut legal">By continuing, you agree to our <a href="${link('/terms')}">Terms</a> and <a href="${link('/privacy')}">Privacy Policy</a>.</p>`);
 };
 async function tryIn(fn) { busy = 'in'; draw(); try { await fn(); busy = ''; } catch (e) { busy = ''; toast(e.message); } draw(); $('#code,#email')?.focus(); }
 document.addEventListener('submit', e => { e.preventDefault(); if (busy) return;
@@ -198,13 +214,14 @@ const blankPost = () => ({ to: [], caption: '', opts: {} });
 async function save() { // turns a workflow on, or keeps the changes to one
   const { id, ...f } = make, first = setting(); let ok;
   await doing('x', async () => { await call(id ? 'flows/' + id : 'flows', id ? 'PATCH' : 'POST', f); ok = 1; sheet = ''; make = null; page = first ? 'home' : 'workflows'; skipped = true; if (!TRY) mem.set('skip', '1'); });
-  if (ok) { if (first) scrollTo(0, 0); toast(id ? 'Saved' : 'It’s on. New posts will send themselves'); }
+  if (ok) { if (first) scrollTo(0, 0); if (id || !needs()) toast(id ? 'Saved' : 'It’s on. New posts will send themselves'); }
 }
 document.addEventListener('click', e => {
   if (e.target === $('#dlg')) return shut();
   const a = e.target.closest('a'), to = a?.getAttribute('href') ?? '';
   if (to[0] === '#') { e.preventDefault(); try { history.pushState(null, '', to); } catch {} return turn(to.slice(1)); }
   if (to.startsWith('/connect/') && me) {
+    if (me.pay && full(to.slice(9)) && a.textContent !== 'Connect again') { e.preventDefault(); return open('more:' + to.slice(9)); }
     const b = { at: setting() ? 'setup' : sheet.split(':')[0], make: make && { ...make }, app: to.slice(9), had: me.accounts.filter(x => x.ok).map(x => x.id) };
     if (!TRY) return keepFor.set(b);
     e.preventDefault(); if (busy) return; a.classList.add('wait'); busy = 'join'; return void TRY('connect/' + b.app, 'POST').then(async i => { busy = ''; await load(); if (!['src', 'flow', 'post'].includes(b.at)) sheet = ''; joined(b, i); draw(); });
@@ -217,8 +234,16 @@ document.addEventListener('click', e => {
   else if (d.skip) doing(d.skip, async () => { const j = me.jobs.find(x => x.id === d.skip); for (const x of j.state === 'file' ? same(j) : [j]) await call(`jobs/${x.id}/skip`, 'POST'); });
   else if (i.startsWith('w-')) doing('x', () => call('flows/' + i.slice(2), 'PATCH', { active: b.ariaChecked !== 'true' }));
   else if (i === 'shut') shut();
+  else if (i === 'np' && needs()) { turn('home'); toast('Pick a plan first'); }
   else if (i === 'np') { add ??= blankPost(); open('post'); }
   else if (i === 'you') open('you');
+  else if (d.plan) { want = d.plan; draw(); }
+  else if (i === 'pay') doing('pay', () => pays('plan', { to: want }));
+  else if (i === 'plan' || i === 'swap' || i === 'quit') { want = ''; open(i); }
+  else if (i === 'shut2') shut();
+  else if (i === 'swapgo') { const w = want; doing('pay', async () => { await pays('plan', { to: w }); want = ''; sheet = 'plan'; toast(w === me.plan.id ? 'You’re staying on this plan' : ORDER.indexOf(w) > ORDER.indexOf(me.plan.id) ? 'You’ve moved up' : 'Your price drops next month'); }); }
+  else if (i === 'keep' || i === 'quitgo') doing('pay', async () => { await call(i === 'keep' ? 'plan/keep' : 'plan/stop', 'POST'); sheet = 'plan'; toast(i === 'keep' ? 'You’re keeping your plan' : 'Canceled. You won’t be charged again'); });
+  else if (i === 'card') doing('pay', () => pays('plan/card'));
   else if (i === 'mk') { make = fresh(); open('src'); }
   else if (i === 'ac') open('add');
   else if (d.acc) open('acc:' + d.acc);
@@ -288,9 +313,15 @@ document.addEventListener('change', e => { const t = e.target, f = t.files?.[0];
   else if (t.id === 'vis') { const x = sheet.slice(4), v = t.value; doing('x', async () => { await call('accounts/' + x, 'PATCH', { vis: v }); toast('Saved'); }); } else if (t.id === 'pd') make.perDay = +t.value;
   else if (t.dataset.file && f) sendFile(me.jobs.find(j => j.id === t.dataset.file), f); });
 const note = () => { const m = /^#note=(.*)/.exec(location.hash); if (m) { toast(decodeURIComponent(m[1])); history.replaceState(null, '', '/app'); } };
+addEventListener('pageshow', e => { if (e.persisted && busy === 'pay') { busy = ''; load(); } }); // came back from Stripe with the back button
 addEventListener('hashchange', () => { note(); turn(location.hash.slice(1)); });
 addEventListener('popstate', () => turn(location.hash.slice(1)));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !busy && !make && !sheet) load(); });
 note(); if (PAGES[location.hash.slice(1)]) page = location.hash.slice(1);
-const was = TRY ? null : keepFor.get(); await load();
+const was = TRY ? null : keepFor.get(), back = !TRY && location.hash === '#paid'; await load();
+if (back && me) { // Stripe can take a few seconds to tell us
+  try { history.replaceState(null, '', '#home'); } catch {} busy = 'pay'; draw();
+  for (let n = 0; n < 8 && (!me.plan || me.plan.id === 'free'); n++) { await new Promise(r => setTimeout(r, 2500)); await load(true); }
+  busy = ''; draw(); toast(me.plan && me.plan.id !== 'free' ? 'You’re in. New posts will send themselves' : 'Your payment is still going through. Check back in a minute.');
+}
 if (was && me) { joined(was, me.accounts.find(a => a.app === was.app && a.ok && !was.had.includes(a.id))?.id); try { history.replaceState(null, '', '#' + page); } catch {} draw(); }
