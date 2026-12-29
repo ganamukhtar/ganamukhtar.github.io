@@ -15,7 +15,7 @@ async function call(path, method = 'GET', body, type) {
   const file = body instanceof Blob;
   const r = await fetch('/api/' + path, { method, headers: body ? { 'Content-Type': file ? type : 'application/json' } : {}, body: file ? body : body && JSON.stringify(body) }).catch(() => null);
   const d = await r?.json().catch(() => ({})) ?? {};
-  if (!r?.ok) throw Object.assign(new Error(d.error ?? 'Can’t reach Acrosspost right now.'), { code: r?.status, open: d.open });
+  if (!r?.ok) throw Object.assign(new Error(d.error ?? 'Can’t reach Acrosspost right now.'), { code: r?.status, open: d.open, again: d.again });
   return d;
 }
 async function load(quiet) {
@@ -30,6 +30,12 @@ let soon, quick = 0; function watch() {
   const next = !TRY && me.jobs.some(leaving); if (!next) quick = 0; if (!next && !me.jobs.some(j => ['getting', 'sending'].includes(j.state))) return;
   soon = setTimeout(async () => { if (document.hidden || page !== 'home' || busy || sure) return watch(); await call('go', 'POST').catch(() => {}); if (page === 'home' && !busy && !sure && !sheet) await load(true); else watch(); }, next && quick++ < 3 ? 500 : 3000);
 }
+// A post you've started waits in this browser while you connect an app, then goes away.
+const draft = {
+  db: () => new Promise((ok, no) => { const q = indexedDB.open('draft', 1); q.onupgradeneeded = () => q.result.createObjectStore('d'); q.onsuccess = () => ok(q.result); q.onerror = no; }),
+  run: async (how, fn) => { try { const db = await draft.db(); return await new Promise((ok, no) => { const t = db.transaction('d', how), q = fn(t.objectStore('d')); t.oncomplete = () => { db.close(); ok(q.result); }; t.onerror = t.onabort = no; }); } catch {} },
+  set: v => draft.run('readwrite', s => s.put(v, 1)), take: async () => { const v = await draft.run('readonly', s => s.get(1)); await draft.run('readwrite', s => s.delete(1)); return v; },
+};
 const keepFor = { get: () => { try { const v = JSON.parse(sessionStorage.getItem('back')); sessionStorage.removeItem('back'); return v; } catch {} }, set: v => { try { sessionStorage.setItem('back', JSON.stringify(v)); } catch {} } };
 const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => a === 'ig' || a === 'tt', byHand = () => dst().filter(a => me.store || !stored(a.app));
 // The app's name is enough until someone has two accounts on it.
@@ -103,12 +109,12 @@ const SHEETS = {
     return ['New post', `<div class="shot ${shots.length > 1 ? 'lots' : ''}"><div class="pics" id="media"></div><label class="swap">Change${file}</label><textarea id="cap" maxlength="5000" aria-label="Caption" placeholder="Write a caption" ${busy ? 'disabled' : ''}>${esc(add.caption)}</textarea></div>
 <h3 class="field">Send it to</h3>${grid('to', to, { only: d })}${pics && all.some(a => a.app === 'yt') ? '<p class="s mut" style="margin-top:10px">YouTube only takes videos.</p>' : ''}${seen(to)}${isTT(to).length ? end('tonext', 'Next', true) : end('post', 'Post it', to.length)}`];
   },
-  tikpost: () => { const kind = shots[0]?.type.startsWith('image/') ? 'photos' : 'video'; return ['One more for TikTok', `<p class="mut">TikTok wants you to choose these yourself.</p>${tiktoks(add, add.to, kind)}${end('post', 'Post it', tiktoksOk(add, add.to, kind))}<button class="lk" id="topost">Back</button>`]; },
+  tikpost: () => { const kind = shots[0]?.type.startsWith('image/') ? 'photos' : 'video'; return ['Your TikTok settings', `<p class="mut">TikTok asks you to pick these yourself.</p>${tiktoks(add, add.to, kind)}${ttEnd(add.to, 'post', 'Post it', tiktoksOk(add, add.to, kind))}<button class="lk" id="topost">Back</button>`]; },
   src: () => ['I post first on', `${grid('src', null, { keys: starts() })}${later()}`],
   flow: () => { tidyMake(); return [make.id ? 'Send my posts to' : 'Send it to', `${path()}${choose()}${make.id ? `<button class="lk bad" id="drop">${sure === 'drop' ? 'Tap again to delete' : 'Delete this workflow'}</button>` : ''}`]; },
-  tikflow: () => ['One more for TikTok', `<p class="mut">TikTok wants you to choose these yourself.</p>${tiktoks(make, make.dests)}${end('on', make.id ? 'Save' : 'Turn it on', make.src && make.dests.length && tiktoksOk(make, make.dests))}${setting() ? '' : '<button class="lk" id="toflow">Back</button>'}`],
+  tikflow: () => ['Your TikTok settings', `<p class="mut">TikTok asks you to pick these yourself.</p>${tiktoks(make, make.dests)}${ttEnd(make.dests, 'on', make.id ? 'Save' : 'Turn it on', make.src && make.dests.length && tiktoksOk(make, make.dests))}${setting() ? '' : '<button class="lk" id="toflow">Back</button>'}`],
   add: () => ['Add an account', `<p class="mut">You sign in on the app’s own page. We never see your password.</p>${grid('add', null, { again: true })}${later()}`],
-  acc: () => { const a = acc(sheet.slice(4)); return a ? [APPS[a.app], `<p class="mut">${esc(a.name)}</p>${a.ok ? '' : '<p class="bad" style="margin-top:8px">Needs connecting again.</p>'}${a.app === 'yt' ? vis(a) : ''}${me.ready[a.app] ? `<a class="btn wide" href="/connect/${a.app}">${a.ok ? `Add another ${APPS[a.app]}` : 'Connect again'}</a>` : ''}<button class="btn alt wide" id="rm" style="margin-bottom:18px" ${busy ? 'disabled' : ''}>${sure === 'rm' ? 'Tap again to remove' : 'Remove this one'}</button>`] : null; },
+  acc: () => { const a = acc(sheet.slice(4)); return a ? [APPS[a.app], `<p class="mut">${esc(a.name)}</p>${a.ok ? '' : '<p class="bad" style="margin-top:8px">Needs connecting again.</p>'}${a.app === 'yt' ? vis(a) : ''}${me.ready[a.app] ? `<a class="btn wide" href="/connect/${a.app}" ${a.ok ? '' : 'data-again'}>${a.ok ? `Add another ${APPS[a.app]}` : 'Connect again'}</a>` : ''}<button class="btn alt wide" id="rm" style="margin-bottom:18px" ${busy ? 'disabled' : ''}>${sure === 'rm' ? 'Tap again to remove' : 'Remove this one'}</button>`] : null; },
   plan: () => { const p = me.plan; if (!p) return null; const free = p.id === 'free', now = p.next ? me.plans[p.next] : null;
     return ['Your plan', `<b>${p.name}</b>${free ? '' : `<div class="now"><strong>$${p.price}</strong><span class="mut">a month</span></div>`}<p class="mut">${reach(me.plans[free ? 'agency' : p.id])}. ${free ? 'You won’t be charged.' : me.late ? 'Your last payment didn’t go through.' : p.ends ? `Ends ${day(p.to)}.` : now ? `Changes to ${now.name}, $${now.price}, on ${day(p.to)}.` : `Next payment ${day(p.to)}.`}</p>${end(me.late ? 'card' : p.ends ? 'keep' : 'swap', me.late ? 'Update my card' : p.ends ? 'Keep my plan' : 'Switch plan', true)}${free ? '' : `${me.late ? '' : '<button class="lk" id="card">Change card or see receipts</button>'}${p.ends ? '' : '<button class="lk" id="quit">Cancel plan</button>'}`}`]; },
   swap: () => { const p = me.plan; if (!p) return null; const up = ORDER.indexOf(want) > ORDER.indexOf(p.id);
@@ -151,9 +157,11 @@ ${tight ? meter() : ''}
 // TikTok's own choices. Its rules say nothing can be picked ahead of time, and this wording has to be used.
 const SEE = { PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' };
 const opt = (o, i) => (o.opts ??= {})[i] ??= { privacy: '' };
-const askTikTok = i => { tk[i] = { wait: 1 }; call(`accounts/${i}/tiktok`).then(d => tk[i] = d, e => tk[i] = { bad: e.message }).then(draw); };
+const askTikTok = i => { tk[i] = { wait: 1 }; call(`accounts/${i}/tiktok`).then(d => tk[i] = d, e => tk[i] = { bad: e.again ? 'TikTok needs you to connect this account again. We’ll bring you right back here.' : e.message, again: e.again }).then(draw); };
 const isTT = ids => ids.filter(i => acc(i)?.app === 'tt' && acc(i).ok);
 const tooLong = (c, kind) => kind === 'video' && shots[0]?.seconds > c.seconds;
+// The main button turns into the fix when TikTok can't be reached.
+const ttEnd = (ids, ...a) => { const l = isTT(ids).map(i => tk[i]); return l.some(c => c?.again) ? '<div class="end"><a class="btn" href="/connect/tt" data-again>Connect TikTok again</a></div>' : l.some(c => c?.bad) ? end('tkagain', 'Try again', true) : end(...a); };
 const tiktoksOk = (o, ids, kind) => isTT(ids).every(i => { const c = tk[i], x = opt(o, i); return c?.see?.includes(x.privacy) && !tooLong(c, kind) && (!x.promo || x.brand || x.branded) && !(x.promo && x.branded && x.privacy === 'SELF_ONLY'); });
 function tiktoks(o, ids, kind) {
   return isTT(ids).map(i => {
@@ -207,7 +215,7 @@ const turn = to => { page = PAGES[to] ? to : 'home'; if (busy) return; make = nu
 function joined(b, i) {
   if (!b || !me) return; if (b.make) { make = b.make; tidyMake(); }
   if (i && make && (b.at === 'src' || b.at === 'setup' && !make.src)) { if (me.starts.includes(acc(i).app)) make.src = i; } else if (i && make && !make.dests.includes(i) && i !== make.src) make.dests.push(i);
-  if (b.at === 'src' || b.at === 'flow') { page = 'workflows'; sheet = make?.src ? 'flow' : 'src'; } else if (b.at === 'post') { page = 'home'; add ??= blankPost(); sheet = 'post'; } else if (b.at !== 'setup') page = 'accounts';
+  if (b.at === 'src' || b.at === 'flow') { page = 'workflows'; sheet = make?.src ? 'flow' : 'src'; } else if (b.at === 'tikflow') { page = 'workflows'; sheet = make && isTT(make.dests).length ? 'tikflow' : 'src'; make ??= fresh(); } else if (b.at === 'post' || b.at === 'tikpost') { page = 'home'; add ??= blankPost(); add.to = add.to.filter(x => acc(x)?.ok); if (i && b.at === 'tikpost' && !add.to.includes(i)) add.to.push(i); sheet = b.at === 'tikpost' && shots.length && isTT(add.to).length ? 'tikpost' : 'post'; } else if (b.at !== 'setup') page = 'accounts';
   if (i && b.at !== 'setup') toast(TRY ? 'Connected as a sample' : 'Connected');
 }
 const blankPost = () => ({ to: [], caption: '', opts: {} });
@@ -221,9 +229,9 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a'), to = a?.getAttribute('href') ?? '';
   if (to[0] === '#') { e.preventDefault(); try { history.pushState(null, '', to); } catch {} return turn(to.slice(1)); }
   if (to.startsWith('/connect/') && me) {
-    if (me.pay && full(to.slice(9)) && a.textContent !== 'Connect again') { e.preventDefault(); return open('more:' + to.slice(9)); }
-    const b = { at: setting() ? 'setup' : sheet.split(':')[0], make: make && { ...make }, app: to.slice(9), had: me.accounts.filter(x => x.ok).map(x => x.id) };
-    if (!TRY) return keepFor.set(b);
+    if (me.pay && full(to.slice(9)) && !('again' in a.dataset)) { e.preventDefault(); return open('more:' + to.slice(9)); }
+    const b = { at: setting() ? 'setup' : sheet.split(':')[0], make: make && { ...make }, app: to.slice(9), had: me.accounts.filter(x => x.ok && !tk[x.id]?.again).map(x => x.id) };
+    if (!TRY) { keepFor.set(b); if (!shots.length || !['post', 'tikpost'].includes(b.at)) return; e.preventDefault(); return void draft.set({ add, files: shots }).finally(() => { location.href = to; }); }
     e.preventDefault(); if (busy) return; a.classList.add('wait'); busy = 'join'; return void TRY('connect/' + b.app, 'POST').then(async i => { busy = ''; await load(); if (!['src', 'flow', 'post'].includes(b.at)) sheet = ''; joined(b, i); draw(); });
   }
   if (TRY && to.startsWith('/connect/')) { e.preventDefault(); return void TRY('connect/login', 'POST').then(() => load()); }
@@ -259,6 +267,7 @@ document.addEventListener('click', e => {
   else if (i === 'toflow') open('flow');
   else if (i === 'tonext') open('tikpost');
   else if (i === 'topost') open('post');
+  else if (i === 'tkagain') { tk = {}; draw(); }
   else if (i === 'post') send();
   else if (d.tk) { const [x, k] = d.tk.split(':'), o = opt(make ?? add, x); o[k] = !o[k]; draw(); }
   else if (i === 'drop') twice('drop', () => { const f = make.id; doing('x', async () => { await call('flows/' + f, 'DELETE'); sheet = ''; make = null; toast('Deleted'); }); });
@@ -275,13 +284,13 @@ async function jpeg(f) {
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(r, 'image/jpeg', .92));
 }
-async function picked(files) {
+async function picked(files, ready) {
   if (!files.length) return; // keep what was there when the picker is closed
   const pics = files.filter(f => f.type.startsWith('image/')), vids = files.filter(f => !f.type.startsWith('image/'));
   if (pics.length && vids.length || vids.length > 1) return toast('Pick one video, or only photos.');
   if (pics.length > 20) return toast('Pick up to 20 photos.');
   if (vids[0]?.size > 95e6) return toast('Videos can be up to 95 MB for now.');
-  try { const next = pics.length ? await Promise.all(pics.map(jpeg)) : vids; shots.forEach(f => URL.revokeObjectURL(f.url)); shots = next; } catch (e) { return toast(e.message); }
+  try { const next = pics.length && !ready ? await Promise.all(pics.map(jpeg)) : files; shots.forEach(f => URL.revokeObjectURL(f.url)); shots = next; } catch (e) { return toast(e.message); }
   for (const f of shots) f.url = URL.createObjectURL(f);
   if (vids.length) await new Promise(r => { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { shots[0].seconds = v.duration; r(); }; v.onerror = r; setTimeout(r, 4000); v.src = shots[0].url; });
   media = shots.map(f => { const m = document.createElement(pics.length ? 'img' : 'video'); if (!pics.length) Object.assign(m, { muted: true, loop: true, playsInline: true, controls: true }); else m.alt = ''; m.src = f.url; return m; });
@@ -324,4 +333,5 @@ if (back && me) { // Stripe can take a few seconds to tell us
   for (let n = 0; n < 8 && (!me.plan || me.plan.id === 'free'); n++) { await new Promise(r => setTimeout(r, 2500)); await load(true); }
   busy = ''; draw(); toast(me.plan && me.plan.id !== 'free' ? 'You’re in. Your workflow is on' : 'Your payment is still going through. Check back in a minute.');
 }
+const had = TRY ? null : await draft.take(); if (was && me && had?.files?.length) { add = had.add; await picked(had.files, true); }
 if (was && me) { joined(was, me.accounts.find(a => a.app === was.app && a.ok && !was.had.includes(a.id))?.id); try { history.replaceState(null, '', '#' + page); } catch {} draw(); }
