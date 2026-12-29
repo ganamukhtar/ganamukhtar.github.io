@@ -42,10 +42,10 @@ const STATE = { queued: 'In line', sending: 'Sending now', getting: 'Getting rea
 const pic = j => web(j.thumb) ? `<img class="pic" src="${web(j.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pic"></span>', title = j => esc(j.caption.split('\n').find(x => x.trim()) ?? 'No caption');
 function job(j) {
   const app = j.app, off = busy === j.id ? 'disabled' : '', b = (d, t, alt) => `<button class="btn sm ${alt ? 'alt' : ''}" data-${d}="${j.id}" ${off}>${t}</button>`;
-  const act = j.state === 'check' ? b('send', 'Send it') + b('skip', 'Skip', 1) : j.state === 'failed' ? b('send', 'Try again') + b('skip', 'Skip', 1)
+  const act = j.state === 'ready' ? b('send', off ? 'Posting' : 'Post it') + b('skip', 'Skip', 1) : j.state === 'check' ? b('send', 'Send it') + b('skip', 'Skip', 1) : j.state === 'failed' ? b('send', 'Try again') + b('skip', 'Skip', 1)
     : j.state === 'file' ? (j.kind === 'photos' || (same(j).every(x => stored(x.app)) && !me.store) ? '' : `<label class="btn sm" ${off}>${off ? 'Sending' : 'Add video'}<input type="file" accept="video/*" data-file="${j.id}" hidden ${off}></label>`) + b('skip', 'Skip', 1)
     : j.state === 'done' && web(j.link) ? `<a class="btn sm alt" href="${web(j.link)}" target="_blank" rel="noopener">See it</a>` : j.state === 'queued' ? b('send', off ? 'Sending' : 'Send now', 1) : '';
-  const line = j.note && j.state !== 'done' ? j.note : j.state === 'done' ? 'Posted ' + when(j.done).replace('Just', 'just') : STATE[j.state];
+  const line = j.state === 'ready' ? `Ready for ${label(acc(j.account) ?? { app, name: '' })}. ${VIS[acc(j.account)?.vis ?? 'public']} can see it.`.replace('Only me can', 'Only you can') : j.note && j.state !== 'done' ? j.note : j.state === 'done' ? 'Posted ' + when(j.done).replace('Just', 'just') : STATE[j.state];
   return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3><div class="to">${(j.state === 'file' ? same(j) : [j]).map(x => ap(x.app)).join('')}<span class="s mut">${esc(line)}</span></div></div><div class="act">${act}</div></div>`;
 }
 
@@ -76,7 +76,7 @@ const seen = l => { const o = l.map(acc).filter(a => a.app === 'yt' && (a.vis ??
 let want = ''; const needs = () => !!me?.pay && !me.plan, day = t => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric' }), ORDER = ['me', 'few', 'agency'];
 const reach = p => p.per === 1 ? 'One account on each app' : p.per > 99 ? 'Unlimited accounts' : `Up to ${p.per} accounts on each app`;
 const plans = skip => `<div class="size">${ORDER.filter(k => k !== skip).map(k => { const p = me.plans[k]; return `<button data-plan="${k}" id="plan-${k}" aria-pressed="${want === k}" ${busy ? 'disabled' : ''}><span><b>${p.name}</b><small>${reach(p)}<br>${p.posts.toLocaleString()} posts a month</small></span><strong>$${p.price}</strong></button>`; }).join('')}</div>`;
-const picker = () => `<div class="first"><h1>${me.had ? 'Pick up where <em>you left off.</em>' : 'Last step. <em>Pick your plan.</em>'}</h1><p class="lead mut">${me.had ? 'Everything you set up is still here.' : 'Your accounts are connected and your workflow is ready.'} Once you pick, your posts start sending themselves.</p><div style="margin-top:24px">${plans()}</div>${end('pay', want ? `Pay $${me.plans[want].price} and start` : 'Pick a plan', want)}<p class="s mut mid">Renews monthly. Switch or cancel anytime. Have a code? Add it on the next page.</p></div>`;
+const picker = () => `<div class="first"><h1>${me.had ? 'Pick up where <em>you left off.</em>' : 'Last step. <em>Pick your plan.</em>'}</h1><p class="lead mut">${me.had ? 'Everything you set up is still here.' : 'Your accounts are connected and your workflow is ready.'} Once you pick, it turns on.</p><div style="margin-top:24px">${plans()}</div>${end('pay', want ? `Pay $${me.plans[want].price} and start` : 'Pick a plan', want)}<p class="s mut mid">Renews monthly. Switch or cancel anytime. Have a code? Add it on the next page.</p></div>`;
 const full = k => !!me.plan && me.accounts.filter(a => a.app === k && a.ok).length >= me.plan.per;
 const pays = async (path, body) => { const d = await call(path, 'POST', body); if (d.url) { location.href = d.url; await new Promise(() => {}); } }; // stays busy while Stripe's page opens
 
@@ -85,7 +85,7 @@ const setting = () => !skipped && !me.flows.length && !me.jobs.length;
 const fresh = () => ({ src: '', dests: [], old: false, perDay: 2, opts: {} });
 const starts = () => [...me.starts].sort((a, b) => (b === from) - (a === from));
 const tidyMake = () => { make ??= fresh(); if (!acc(make.src)) make.src = ''; make.dests = make.dests.filter(i => acc(i) && i !== make.src); };
-const choose = () => `${grid('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? 'A few a day. Skips what’s already there' : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${seen(make.dests)}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Songs you add inside Instagram stay on Instagram.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length)}`;
+const choose = () => `${grid('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? 'A few a day. Skips what’s already there' : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${seen(make.dests)}${make.dests.some(i => acc(i).app === 'yt') ? '<p class="s mut seen">YouTube needs your OK on each video. We’ll get it ready, then you tap once.</p>' : ''}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Songs you add inside Instagram stay on Instagram.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length)}`;
 function setup() {
   tidyMake();
   return `<div class="first">${make.src
@@ -128,7 +128,7 @@ const PAGES = {
   home() {
     if (!me.flows.length && !me.jobs.length) return `<h1>Let’s get you <em>set up</em></h1><p class="mut lead">Two quick questions, then your posts send themselves.</p><button class="btn go" style="margin-top:26px" id="resume">Start</button>`;
     if (needs()) return picker();
-    const waits = me.jobs.filter(j => ['check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
+    const waits = me.jobs.filter(j => ['ready', 'check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
       need = waits.filter((j, n) => j.state !== 'file' || waits.findIndex(x => x.state === 'file' && x.video === j.video) === n), on = me.flows.filter(f => f.active);
     const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v)), tight = me.used >= me.limit * .9; // only up top when they're running out
     return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts are picked up every 5 minutes.' : 'Turn on a workflow and new posts will send themselves.'}</p>
@@ -175,14 +175,14 @@ let way = '', mailTo = '';
 const hello = () => {
   const off = busy ? 'disabled' : '', wrap = (h, p, x) => `<div class="enter"><h1>${h}</h1><p class="mut">${p}</p>${x}</div>`;
   if (way === 'mail') return wrap('What’s your <em>email?</em>', 'We’ll send you a code. No password needed.', `<form class="ways" id="fm"><input id="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" aria-label="Email" value="${esc(mailTo)}" required ${off}><button class="btn" ${off}>${busy ? 'Sending' : 'Send my code'}</button></form><button class="lk" id="toway">Back</button>`);
-  if (way === 'code') return wrap('Check your <em>email</em>', TRY ? 'This is a sample, so any 6 numbers work.' : anyone ? `We sent a 6-digit code to ${esc(mailTo)}. Check spam too.` : `If ${esc(mailTo)} is invited, a 6-digit code is on its way. Check spam too.`, `<form class="ways" id="fc"><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="6-digit code" required ${off}><button class="btn" ${off}>${busy ? 'One moment' : 'Sign in'}</button></form><button class="lk" id="tomail">Use a different email</button>`);
+  if (way === 'code') return wrap('Check your <em>email</em>', TRY ? 'This is a sample, so any 6 numbers work.' : anyone ? `We sent a 6-digit code to ${esc(mailTo)}. Check spam too.` : `If ${esc(mailTo)} is invited, a 6-digit code is on its way. Check spam too.`, `<form class="ways" id="fc"><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="24" placeholder="000000" aria-label="6-digit code" required ${off}><button class="btn" ${off}>${busy ? 'One moment' : 'Sign in'}</button></form><button class="lk" id="tomail">Use a different email</button>`);
   return wrap('Post once. <em>Acrosspost it everywhere.</em>', TRY ? 'This is how signing up will look. It won’t sign in to anything.' : anyone ? 'Sign in or make an account. It takes a minute.' : 'Acrosspost is invite-only for now. Sign in with the email we invited.', `<div class="ways"><a class="btn go" href="/connect/login">Continue with Google</a><button class="btn alt" id="tomail">Continue with email</button></div><p class="s mut legal">By continuing, you agree to our <a href="${link('/terms')}">Terms</a> and <a href="${link('/privacy')}">Privacy Policy</a>.</p>`);
 };
 async function tryIn(fn) { busy = 'in'; draw(); try { await fn(); busy = ''; } catch (e) { busy = ''; toast(e.message); } draw(); $('#code,#email')?.focus(); }
 document.addEventListener('submit', e => { e.preventDefault(); if (busy) return;
   if (e.target.id === 'fm') { mailTo = $('#email').value.trim(); tryIn(async () => { await call('email', 'POST', { email: mailTo }); way = 'code'; }); }
   else if (e.target.id === 'fc') { const code = $('#code').value; tryIn(async () => { await call('code', 'POST', { code }); way = mailTo = ''; await load(); }); } });
-document.addEventListener('input', e => { if (e.target.id === 'code' && e.target.value.replace(/\D/g, '').length === 6) e.target.form.requestSubmit(); });
+document.addEventListener('input', e => { if (e.target.id === 'code' && !mailTo.startsWith('review@') && e.target.value.replace(/\D/g, '').length === 6) e.target.form.requestSubmit(); });
 
 function draw() {
   const focus = document.activeElement?.id, first = me && setting(), dlg = $('#dlg');
@@ -322,6 +322,6 @@ const was = TRY ? null : keepFor.get(), back = !TRY && location.hash === '#paid'
 if (back && me) { // Stripe can take a few seconds to tell us
   try { history.replaceState(null, '', '#home'); } catch {} busy = 'pay'; draw();
   for (let n = 0; n < 8 && (!me.plan || me.plan.id === 'free'); n++) { await new Promise(r => setTimeout(r, 2500)); await load(true); }
-  busy = ''; draw(); toast(me.plan && me.plan.id !== 'free' ? 'You’re in. New posts will send themselves' : 'Your payment is still going through. Check back in a minute.');
+  busy = ''; draw(); toast(me.plan && me.plan.id !== 'free' ? 'You’re in. Your workflow is on' : 'Your payment is still going through. Check back in a minute.');
 }
 if (was && me) { joined(was, me.accounts.find(a => a.app === was.app && a.ok && !was.had.includes(a.id))?.id); try { history.replaceState(null, '', '#' + page); } catch {} draw(); }
