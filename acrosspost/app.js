@@ -73,10 +73,10 @@ function post(all) { // one row for each post, with every app it went to
 }
 
 // One grid for picking apps, used everywhere. An app that isn't connected yet is a link to connect it.
-const grid = (kind, on, { skip, only, keys = Object.keys(APPS), again } = {}) => `<div class="grid">${keys.flatMap(k => {
-  const mine = again ? [] : me.accounts.filter(a => a.app === k && a.id !== skip && (a.ok || on?.includes(a.id)) && (!only || only.includes(a.id)));
+const grid = (kind, on, { skip, only, no = {}, keys = Object.keys(APPS), again } = {}) => `<div class="grid">${keys.flatMap(k => {
+  const mine = again ? [] : me.accounts.filter(a => a.app === k && a.id !== skip && (a.ok || on?.includes(a.id)) && (!only || only.includes(a.id) || no[a.app]));
   const join = me.ready[k] && !only && !(skip && acc(skip)?.app === k) ? `<a href="/connect/${k}">${ap(k)}<span>${APPS[k]}</span></a>` : '';
-  return mine.length ? mine.map(a => `<button data-${kind}="${a.id}" id="${kind}-${a.id}" ${on ? `aria-pressed="${on.includes(a.id)}"` : ''} ${busy ? 'disabled' : ''}>${ap(k)}<span>${APPS[k]}${mine.length > 1 ? `<small>${esc(a.name)}</small>` : ''}</span></button>`) : [join];
+  return mine.length ? mine.map(a => no[k] ? `<button class="no" disabled>${ap(k)}<span>${APPS[k]}<small>${no[k]}</small></span></button>` : `<button data-${kind}="${a.id}" id="${kind}-${a.id}" ${on ? `aria-pressed="${on.includes(a.id)}"` : ''} ${busy ? 'disabled' : ''}>${ap(k)}<span>${APPS[k]}${mine.length > 1 ? `<small>${esc(a.name)}</small>` : ''}</span></button>`) : [join];
 }).join('')}</div>`;
 const later = () => { const l = [...Object.keys(APPS).filter(k => !me.ready[k]), ...Object.keys(NEXT)]; return l.length ? `<div class="later s mut">Coming soon ${l.map(k => `<span title="${APPS[k] ?? NEXT[k]}">${ap(k, 'm')}</span>`).join('')}</div>` : ''; };
 const safe = '<p class="s mut safe">You sign in on each app’s own page, so we never see your password.</p>';
@@ -128,7 +128,7 @@ const SHEETS = {
     const file = `<input type="file" id="vf" aria-label="${me.store ? 'Choose a video or photos' : 'Choose a video'}" accept="${me.store ? 'video/*,image/*' : 'video/*'}" ${me.store ? 'multiple' : ''} ${busy ? 'disabled' : ''}>`;
     if (!shots.length) return ['New post', `<div class="drop"><b>${me.store ? 'Choose a video or photos' : 'Choose a video'}</b><small>${me.store ? 'One video up to 95 MB, or up to 20 photos' : 'Up to 95 MB'}</small>${file}</div>`];
     return ['New post', `<div class="shot ${shots.length > 1 ? 'lots' : ''}"><div class="pics" id="media"></div><label class="swap">Change${file}</label><textarea id="cap" maxlength="5000" aria-label="Caption" placeholder="Write a caption" ${busy ? 'disabled' : ''}>${esc(add.caption)}</textarea></div>
-<h3 class="field">Send it to</h3>${grid('to', to, { only: d })}${pics && all.some(a => a.app === 'yt') ? '<p class="s mut" style="margin-top:10px">YouTube only takes videos.</p>' : ''}${boardless(to).map(board).join('')}${seen(to)}${isTT(to).length ? end('tonext', 'Next', !boardless(to).length) : end('post', 'Post it', to.length && !boardless(to).length)}`];
+<h3 class="field">Send it to</h3>${grid('to', to, { only: d, no: pics && all.some(a => a.app === 'yt') ? { yt: 'only takes videos' } : {} })}${boardless(to).map(board).join('')}${seen(to)}${isTT(to).length ? end('tonext', 'Next', !boardless(to).length) : end('post', 'Post it', to.length && !boardless(to).length)}`];
   },
   tikpost: () => { const kind = shots[0]?.type.startsWith('image/') ? 'photos' : 'video'; return ['Your TikTok settings', `<p class="mut">TikTok asks you to pick these yourself.</p>${tiktoks(add, add.to, kind)}${ttEnd(add.to, 'post', 'Post it', tiktoksOk(add, add.to, kind))}<button class="lk" id="topost">Back</button>`]; },
   src: () => ['I post first on', `${grid('src', null, { keys: starts() })}${later()}`],
