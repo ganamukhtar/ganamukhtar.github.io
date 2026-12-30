@@ -1,6 +1,6 @@
 // On the sample page (try.html) this same code runs with made-up posts, and nothing is sent anywhere.
-const TRY = window.TRY, $ = q => document.querySelector(q), APPS = { tt: 'TikTok', ig: 'Instagram', yt: 'YouTube', fb: 'Facebook', bs: 'Bluesky' };
-const NEXT = { th: 'Threads', x: 'X', pi: 'Pinterest', li: 'LinkedIn', gd: 'Google Drive', sn: 'Snapchat', db: 'Dropbox' };
+const TRY = window.TRY, $ = q => document.querySelector(q), APPS = { tt: 'TikTok', ig: 'Instagram', yt: 'YouTube', fb: 'Facebook', bs: 'Bluesky', li: 'LinkedIn', pi: 'Pinterest' };
+const NEXT = { th: 'Threads', x: 'X', gd: 'Google Drive', sn: 'Snapchat', db: 'Dropbox' };
 if (TRY) for (const k in NEXT) { APPS[k] = NEXT[k]; delete NEXT[k]; }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), web = u => /^https:\/\//.test(u ?? '') || TRY && u ? esc(u) : '', link = p => TRY ? p.slice(1) + '.html' : p;
 const ap = (k, m = '') => `<span class="ap ${m}"><svg aria-hidden="true"><use href="#i-${k}"/></svg></span>`;
@@ -37,13 +37,14 @@ const draft = {
   set: v => draft.run('readwrite', s => s.put(v, 1)), take: async () => { const v = await draft.run('readonly', s => s.get(1)); await draft.run('readwrite', s => s.delete(1)); return v; },
 };
 const keepFor = { get: () => { try { const v = JSON.parse(sessionStorage.getItem('back')); sessionStorage.removeItem('back'); return v; } catch {} }, set: v => { try { sessionStorage.setItem('back', JSON.stringify(v)); } catch {} } };
-const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => ['ig', 'tt', 'bs'].includes(a), byHand = () => dst().filter(a => me.store || !stored(a.app));
+const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => ['ig', 'tt', 'bs', 'li', 'pi'].includes(a), byHand = () => dst().filter(a => me.store || !stored(a.app));
 // The app's name is enough until someone has two accounts on it.
 const label = a => me.accounts.filter(x => x.app === a.app).length > 1 ? `${APPS[a.app]} (${a.name})` : APPS[a.app];
 const when = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? many(Math.round(m / 60), 'hour') + ' ago' : new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 const sw = (id, on, l) => `<button class="sw" id="${id}" role="switch" aria-checked="${on}" aria-label="${esc(l)}"></button>`;
 
-const same = j => me.jobs.filter(x => x.state === 'file' && x.video === j.video);
+// Rows that belong together: one missing video, or one tap that posts to several apps. TikTok always has its own.
+const same = j => ['file', 'ready'].includes(j.state) && !(j.state === 'ready' && j.app === 'tt') ? me.jobs.filter(x => x.state === j.state && x.video === j.video && (x.state === 'file' || x.app !== 'tt')) : [j];
 const STATE = { queued: 'In line', sending: 'Sending now', getting: 'Getting ready', done: 'Posted', skipped: 'Skipped' };
 const pic = j => web(j.thumb) ? `<img class="pic" src="${web(j.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pic"></span>', title = j => esc(j.caption.split('\n').find(x => x.trim()) ?? 'No caption');
 function job(j) {
@@ -51,8 +52,9 @@ function job(j) {
   const act = j.state === 'ready' ? (app === 'tt' ? b('look', 'Look and post') : b('send', off ? 'Posting' : 'Post it')) + b('skip', 'Skip', 1) : j.state === 'check' ? b('send', 'Send it') + b('skip', 'Skip', 1) : j.state === 'failed' ? b('send', 'Try again') + b('skip', 'Skip', 1)
     : j.state === 'file' ? (j.kind === 'photos' || (same(j).every(x => stored(x.app)) && !me.store) ? '' : `<label class="btn sm" ${off}>${off ? 'Sending' : 'Add video'}<input type="file" accept="video/*" data-file="${j.id}" hidden ${off}></label>`) + b('skip', 'Skip', 1)
     : j.state === 'done' && web(j.link) ? `<a class="btn sm alt" href="${web(j.link)}" target="_blank" rel="noopener">See it</a>` : j.state === 'queued' ? b('send', off ? 'Sending' : 'Send now', 1) : '';
-  const line = j.state === 'ready' && app === 'tt' ? `Ready for ${label(acc(j.account) ?? { app, name: '' })}.` : j.state === 'ready' ? `Ready for ${label(acc(j.account) ?? { app, name: '' })}. ${VIS[acc(j.account)?.vis ?? 'public']} can see it.`.replace('Only me can', 'Only you can') : j.note && j.state !== 'done' ? j.note : j.state === 'done' ? 'Posted ' + when(j.done).replace('Just', 'just') : STATE[j.state];
-  return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3><div class="to">${(j.state === 'file' ? same(j) : [j]).map(x => ap(x.app)).join('')}<span class="s mut">${esc(line)}</span></div></div><div class="act">${act}</div></div>`;
+  const all = same(j), mine = x => acc(x.account) ?? { app: x.app, name: '' }, who = [...new Set(all.map(x => mine(x).vis ?? 'public'))];
+  const line = j.state === 'ready' ? `Ready for ${and(all.map(x => label(mine(x))))}.${app === 'tt' ? '' : who.length === 1 ? ` ${VIS[who[0]]} can see it.`.replace('Only me can', 'Only you can') : ` ${all.filter(x => mine(x).vis && mine(x).vis !== 'public').map(x => `${label(mine(x))}: ${VIS[mine(x).vis].toLowerCase()}`).join('. ')}.`}` : j.note && j.state !== 'done' ? j.note : j.state === 'done' ? 'Posted ' + when(j.done).replace('Just', 'just') : STATE[j.state];
+  return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3><div class="to">${all.map(x => ap(x.app)).join('')}<span class="s mut">${esc(line)}</span></div></div><div class="act">${act}</div></div>`;
 }
 
 const leaving = j => j.state === 'queued' && stored(j.app) && j.due <= Date.now() && !!acc(j.account)?.ok; // goes by itself in a moment
@@ -78,6 +80,12 @@ const vis = a => `<label class="field" for="vis">Who can see new videos</label><
 const seen = l => { const o = l.map(acc).filter(a => a.app === 'yt' && (a.vis ?? 'public') !== 'public'), open = l.some(i => acc(i).app !== 'tt' && !o.includes(acc(i))); // TikTok asks on its own page
   return open || o.length ? `<p class="s mut seen">${[open && 'Everyone can see these posts.', ...o.map(a => `${esc(label(a))}: ${VIS[a.vis].toLowerCase()}.`)].filter(Boolean).join(' ')}</p>` : ''; };
 
+// Pinterest needs a board. It's picked once for each account.
+const pins = {}, boardless = l => l.map(acc).filter(a => a?.app === 'pi' && a.ok && !a.board);
+const getPins = i => { pins[i] = []; pins[i].wait = 1; call(`accounts/${i}/boards`).then(l => pins[i] = l, e => pins[i] = Object.assign([], { bad: e.message })).then(draw); };
+const board = a => { const l = pins[a.id]; if (!l) setTimeout(() => pins[a.id] || getPins(a.id)); const t = label(a).replace('Pinterest', 'Pinterest board');
+  return `<label class="field" for="b-${a.id}">${esc(t)}</label>${l && !l.wait && !l.length ? `<p class="s ${l.bad ? 'bad' : 'mut'}">${esc(l.bad ?? 'You don’t have a board yet. Make one on Pinterest, then come back.')}</p><button class="btn sm alt" style="margin-top:10px" data-pins="${a.id}">Look again</button>` : `<select id="b-${a.id}" data-board="${a.id}" ${busy || !l || l.wait ? 'disabled' : ''}>${a.board ? '' : `<option value="">${!l || l.wait ? 'Getting your boards' : 'Pick a board'}</option>`}${a.board && !l?.some(b => b.name === a.board) ? `<option value="" selected>${esc(a.board)}</option>` : ''}${(l ?? []).map(b => `<option value="${esc(b.id)}" ${b.name === a.board ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`}`; };
+
 // Plans. Paying, cards and receipts are all on Stripe's own pages.
 let want = ''; const needs = () => !!me?.pay && !me.plan, day = t => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric' }), ORDER = ['me', 'few', 'agency'];
 const reach = p => p.per === 1 ? 'One account on each app' : p.per > 99 ? 'Unlimited accounts' : `Up to ${p.per} accounts on each app`;
@@ -91,12 +99,12 @@ const setting = () => !skipped && !me.flows.length && !me.jobs.length;
 const fresh = () => ({ src: '', dests: [], old: false, perDay: 2, opts: {} });
 const starts = () => [...me.starts].sort((a, b) => (b === from) - (a === from));
 const tidyMake = () => { make ??= fresh(); if (!acc(make.src)) make.src = ''; make.dests = make.dests.filter(i => acc(i) && i !== make.src); };
-// YouTube and TikTok want a yes from the person on every post, until they let workflows post by themselves.
+// Some apps want a yes from the person on every post, until they let workflows post by themselves.
 const alone = () => me.auto ?? [];
 const itself = l => l.map(acc).filter(a => alone().includes(a.app)).map(a => `${a.name} on ${APPS[a.app]}`);
 const asks = l => (itself(l).length ? `<p class="s mut seen">New posts will go to ${esc(and(itself(l)))} by themselves. Pause any time.</p>` : '') + need(l.filter(i => !alone().includes(acc(i).app)));
-const need = l => { const a = [['tt', 'TikTok'], ['yt', 'YouTube']].filter(([k]) => l.some(i => acc(i).app === k)).map(x => x[1]); return a.length ? `<p class="s mut seen">${and(a)} ${a.length > 1 ? 'need' : 'needs'} your OK on each post. We’ll get it ready, then you tap to post.</p>` : ''; };
-const choose = () => `${grid('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? 'A few a day. Skips what’s already there' : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${seen(make.dests)}${asks(make.dests)}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Songs you add inside Instagram stay on Instagram.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length)}`;
+const need = l => { const a = ['tt', 'yt', 'li', 'pi'].filter(k => l.some(i => acc(i).app === k)).map(k => APPS[k]); return a.length ? `<p class="s mut seen">${and(a)} ${a.length > 1 ? 'need' : 'needs'} your OK on each post. We’ll get it ready, then you tap to post.</p>` : ''; };
+const choose = () => `${grid('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? `A few a day. Skips what’s already there${make.dests.some(i => acc(i).app === 'li') ? ', except on LinkedIn' : ''}` : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${boardless(make.dests).map(board).join('')}${seen(make.dests)}${asks(make.dests)}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Songs you add inside Instagram stay on Instagram.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length && !boardless(make.dests).length)}`;
 function setup() {
   tidyMake();
   return `<div class="first">${make.src
@@ -112,7 +120,7 @@ const SHEETS = {
     const file = `<input type="file" id="vf" aria-label="${me.store ? 'Choose a video or photos' : 'Choose a video'}" accept="${me.store ? 'video/*,image/*' : 'video/*'}" ${me.store ? 'multiple' : ''} ${busy ? 'disabled' : ''}>`;
     if (!shots.length) return ['New post', `<div class="drop"><b>${me.store ? 'Choose a video or photos' : 'Choose a video'}</b><small>${me.store ? 'One video up to 95 MB, or up to 20 photos' : 'Up to 95 MB'}</small>${file}</div>`];
     return ['New post', `<div class="shot ${shots.length > 1 ? 'lots' : ''}"><div class="pics" id="media"></div><label class="swap">Change${file}</label><textarea id="cap" maxlength="5000" aria-label="Caption" placeholder="Write a caption" ${busy ? 'disabled' : ''}>${esc(add.caption)}</textarea></div>
-<h3 class="field">Send it to</h3>${grid('to', to, { only: d })}${pics && all.some(a => a.app === 'yt') ? '<p class="s mut" style="margin-top:10px">YouTube only takes videos.</p>' : ''}${seen(to)}${isTT(to).length ? end('tonext', 'Next', true) : end('post', 'Post it', to.length)}`];
+<h3 class="field">Send it to</h3>${grid('to', to, { only: d })}${pics && all.some(a => a.app === 'yt') ? '<p class="s mut" style="margin-top:10px">YouTube only takes videos.</p>' : ''}${boardless(to).map(board).join('')}${seen(to)}${isTT(to).length ? end('tonext', 'Next', !boardless(to).length) : end('post', 'Post it', to.length && !boardless(to).length)}`];
   },
   tikpost: () => { const kind = shots[0]?.type.startsWith('image/') ? 'photos' : 'video'; return ['Your TikTok settings', `<p class="mut">TikTok asks you to pick these yourself.</p>${tiktoks(add, add.to, kind)}${ttEnd(add.to, 'post', 'Post it', tiktoksOk(add, add.to, kind))}<button class="lk" id="topost">Back</button>`]; },
   src: () => ['I post first on', `${grid('src', null, { keys: starts() })}${later()}`],
@@ -121,7 +129,7 @@ const SHEETS = {
     return ['Post to TikTok', s.media ? `<div class="shot ${s.media.length > 1 ? 'lots' : ''}"><div class="pics" id="media"></div><textarea id="words" maxlength="${s.kind === 'photos' ? 4000 : 2200}" aria-label="Caption" placeholder="Write a caption" ${busy ? 'disabled' : ''}>${esc(s.caption)}</textarea></div>${tiktoks(s, [s.account], s.kind)}${ttEnd([s.account], 'lookgo', 'Post it', tiktoksOk(s, [s.account], s.kind))}` : `<p class="mut">${esc(s.bad ?? 'Getting your post')}</p>${s.bad ? end('lookagain', 'Try again', true) : ''}`]; },
   tikflow: () => ['Your TikTok settings', `<p class="mut">TikTok asks you to pick these yourself. You can change them on any post.</p>${tiktoks(make, make.dests)}${ttEnd(make.dests, 'on', make.id ? 'Save' : 'Turn it on', make.src && make.dests.length && tiktoksOk(make, make.dests))}${setting() ? '' : '<button class="lk" id="toflow">Back</button>'}`],
   add: () => ['Add an account', `<p class="mut">You sign in on the app’s own page. We never see your password.</p>${grid('add', null, { again: true })}${later()}`],
-  acc: () => { const a = acc(sheet.slice(4)); return a ? [APPS[a.app], `<p class="mut">${esc(a.name)}</p>${a.ok ? '' : '<p class="bad" style="margin-top:8px">Needs connecting again.</p>'}${a.app === 'yt' ? vis(a) : ''}${me.ready[a.app] ? `<a class="btn wide" href="/connect/${a.app}" ${a.ok ? '' : 'data-again'}>${a.ok ? `Add another ${APPS[a.app]}` : 'Connect again'}</a>` : ''}<button class="btn alt wide" id="rm" style="margin-bottom:18px" ${busy ? 'disabled' : ''}>${sure === 'rm' ? 'Tap again to remove' : 'Remove this one'}</button>`] : null; },
+  acc: () => { const a = acc(sheet.slice(4)); return a ? [APPS[a.app], `<p class="mut">${esc(a.name)}</p>${a.ok ? a.again ? '<p style="margin-top:8px">LinkedIn wants a fresh sign-in every two months. It’s that time.</p>' : '' : '<p class="bad" style="margin-top:8px">Needs connecting again.</p>'}${a.app === 'yt' ? vis(a) : a.app === 'pi' && a.ok ? board(a) : ''}${me.ready[a.app] ? `<a class="btn wide" href="/connect/${a.app}" ${a.again ? 'data-again' : ''}>${!a.again ? `Add another ${APPS[a.app]}` : 'Connect again'}</a>` : ''}<button class="btn alt wide" id="rm" style="margin-bottom:18px" ${busy ? 'disabled' : ''}>${sure === 'rm' ? 'Tap again to remove' : 'Remove this one'}</button>`] : null; },
   plan: () => { const p = me.plan; if (!p) return null; const free = p.id === 'free', now = p.next ? me.plans[p.next] : null;
     return ['Your plan', `<b>${p.name}</b>${free ? '' : `<div class="now"><strong>$${p.price}</strong><span class="mut">a month</span></div>`}<p class="mut">${reach(me.plans[free ? 'agency' : p.id])}. ${free ? 'You won’t be charged.' : me.late ? 'Your last payment didn’t go through.' : p.ends ? `Ends ${day(p.to)}.` : now ? `Changes to ${now.name}, $${now.price}, on ${day(p.to)}.` : `Next payment ${day(p.to)}.`}</p>${end(me.late ? 'card' : p.ends ? 'keep' : 'swap', me.late ? 'Update my card' : p.ends ? 'Keep my plan' : 'Switch plan', true)}${free ? '' : `${me.late ? '' : '<button class="lk" id="card">Change card or see receipts</button>'}${p.ends ? '' : '<button class="lk" id="quit">Cancel plan</button>'}`}`]; },
   swap: () => { const p = me.plan; if (!p) return null; const up = ORDER.indexOf(want) > ORDER.indexOf(p.id);
@@ -142,7 +150,7 @@ const PAGES = {
     if (!me.flows.length && !me.jobs.length) return `<h1>Let’s get you <em>set up</em></h1><p class="mut lead">Two quick questions, then we take it from there.</p><button class="btn go" style="margin-top:26px" id="resume">Start</button>`;
     if (needs()) return picker();
     const waits = me.jobs.filter(j => ['ready', 'check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
-      need = waits.filter((j, n) => j.state !== 'file' || waits.findIndex(x => x.state === 'file' && x.video === j.video) === n), on = me.flows.filter(f => f.active);
+      need = waits.filter(j => same(j)[0] === j), on = me.flows.filter(f => f.active);
     const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v));
     return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts show up here in a few minutes.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>
 ${me.late ? `<div class="late"><p><b>Your last payment didn’t go through.</b><br>Update your card to keep posting.</p><button class="btn sm" id="card" ${busy ? 'disabled' : ''}>Update my card</button></div>` : ''}${on.length ? '' : '<a class="btn go" style="margin-top:22px" href="#workflows">Go to workflows</a>'}
@@ -156,7 +164,7 @@ ${n ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
   },
   accounts() {
     return `<h1>Your <em>accounts</em></h1>${Object.keys(APPS).map(k => { // one card for each app, with all its accounts inside
-      const l = me.accounts.filter(a => a.app === k), row = (a, solo) => `<button class="line" data-acc="${a.id}">${solo ? ap(k) : ''}<span class="g">${solo ? `<b>${APPS[k]}</b>` : `<b>${esc(a.name)}</b>`}${solo || !a.ok ? `<span class="s ${a.ok ? 'mut' : 'bad'}">${a.ok ? esc(a.name) : 'Needs connecting again'}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button>`;
+      const l = me.accounts.filter(a => a.app === k), odd = a => !a.ok ? 'Needs connecting again' : a.again ? 'Sign in again soon' : k === 'pi' && !a.board ? 'Pick a board' : '', row = (a, solo) => `<button class="line" data-acc="${a.id}">${solo ? ap(k) : ''}<span class="g">${solo ? `<b>${APPS[k]}</b>` : `<b>${esc(a.name)}</b>`}${solo || odd(a) ? `<span class="s ${odd(a) ? 'bad' : 'mut'}">${odd(a) || esc(a.name)}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button>`;
       return !l.length ? '' : `<div class="box">${l.length === 1 ? row(l[0], true) : `<div class="line">${ap(k)}<span class="g"><b>${APPS[k]}</b><span class="s mut">${l.length} accounts</span></span></div><div class="in">${l.map(a => row(a)).join('')}</div>`}</div>`; }).join('')}<button class="plus" id="ac">+ Add an account</button>`;
   },
 };
@@ -265,9 +273,9 @@ document.addEventListener('click', e => {
   if (d.look) void look(d.look);
   else if (i === 'lookagain') void look(seeing.id);
   else if (i === 'lookgo') doing('look', async () => { const s = seeing, r = await call(`jobs/${s.id}/send`, 'POST', { caption: s.caption, opts: s.opts[s.account] }); sheet = ''; seeing = null; said(r); });
-  else if (d.send) doing(d.send, async () => said(await call(`jobs/${d.send}/send`, 'POST')));
+  else if (d.send) doing(d.send, async () => { let last; for (const x of same(me.jobs.find(x => x.id === d.send))) { const r = await call(`jobs/${x.id}/send`, 'POST'); if (!last || r.state !== 'done') last = r; } said(last); });
   else if (d.now) doing(d.now, async () => { let last; for (const x of me.jobs.filter(x => x.video === d.now && x.state === 'queued')) last = await call(`jobs/${x.id}/send`, 'POST'); if (last) said(last); });
-  else if (d.skip) doing(d.skip, async () => { const j = me.jobs.find(x => x.id === d.skip); for (const x of j.state === 'file' ? same(j) : [j]) await call(`jobs/${x.id}/skip`, 'POST'); });
+  else if (d.skip) doing(d.skip, async () => { const j = me.jobs.find(x => x.id === d.skip); for (const x of same(j)) await call(`jobs/${x.id}/skip`, 'POST'); });
   else if (i.startsWith('w-')) doing('x', () => call('flows/' + i.slice(2), 'PATCH', { active: b.ariaChecked !== 'true' }));
   else if (i === 'shut') shut();
   else if (i === 'np' && needs()) { turn('home'); toast('Pick a plan first'); }
@@ -295,6 +303,7 @@ document.addEventListener('click', e => {
   else if (i === 'on') save();
   else if (i === 'toflow') open('flow');
   else if (i === 'tonext') { tk = {}; open('tikpost'); }
+  else if (d.pins) { getPins(d.pins); draw(); }
   else if (i === 'topost') open('post');
   else if (i === 'tkagain') { tk = {}; draw(); }
   else if (i === 'post') send();
@@ -348,6 +357,7 @@ async function sendFile(job, f) { // sends one picked file to every app waiting 
 document.addEventListener('input', e => { if (e.target.id === 'cap') add.caption = e.target.value; else if (e.target.id === 'words') seeing.caption = e.target.value; });
 document.addEventListener('change', e => { const t = e.target, f = t.files?.[0];
   if (t.id === 'vf') void picked([...t.files]); else if (t.dataset.see) { opt(picks(), t.dataset.see).privacy = t.value; draw(); }
+  else if (t.dataset.board && t.value) { const x = t.dataset.board, v = t.value; doing('x', async () => { await call('accounts/' + x, 'PATCH', { board: v }); toast('Saved'); }); }
   else if (t.id === 'vis') { const x = sheet.slice(4), v = t.value; doing('x', async () => { await call('accounts/' + x, 'PATCH', { vis: v }); toast('Saved'); }); } else if (t.id === 'pd') make.perDay = +t.value;
   else if (t.dataset.file && f) sendFile(me.jobs.find(j => j.id === t.dataset.file), f); });
 const note = () => { const m = /^#note=(.*)/.exec(location.hash); if (m) { toast(decodeURIComponent(m[1])); history.replaceState(null, '', '/app'); } };

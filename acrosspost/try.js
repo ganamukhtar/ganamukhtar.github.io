@@ -2,19 +2,21 @@
 {
   const H = 36e5, D = 24 * H, KEYS = ['tt', 'ig', 'yt', 'fb', 'th', 'x', 'pi', 'li', 'gd', 'sn', 'bs', 'db'];
   const NAMES = { yt: 'Your channel', fb: 'Your Page', gd: 'Your Drive', db: 'Your Dropbox' };
+  const BOARDS = ['Good finds', 'Home', 'Travel'].map((name, n) => ({ id: 'b' + n, name }));
   const POSTS = [['all the things you need as a content creator', 1], ['NYC bottomless brunch for $39.95', 2], ['4 things to do before 2027 to get your money together', 3], ['hotel room tour in Cancun', 7], ['$135 coffee table, honest review', 6], ['5 travel purchases that are worth the money', 8], ['things I did to save $80K+ in 2 years', 4], ['2 pm in Cancun', 5]];
   const blank = () => ({ email: '', used: 0, store: true, starts: KEYS, ready: Object.fromEntries(KEYS.map(k => [k, 1])), accounts: [], flows: [], jobs: [] });
   let S, n = 0;
   try { S = JSON.parse(sessionStorage.getItem('try')); } catch {}
   S ??= blank(); n = S.n ?? 0;
   const id = () => 's' + ++n, save = () => { S.n = n; try { sessionStorage.setItem('try', JSON.stringify(S)); } catch {} }, say = (m, code) => { throw Object.assign(new Error(m), { code }); };
-  const add = (video, caption, thumb, to, state, at, kind = 'video') => { for (const i of to) S.jobs.push({ id: id(), video, kind, caption, thumb, at, account: i, app: S.accounts.find(a => a.id === i).app, state: state === 'waits' ? ['tt', 'yt'].includes(S.accounts.find(a => a.id === i).app) ? 'ready' : 'queued' : state, due: at, done: state === 'done' ? at : null, link: state === 'done' ? 'sample' : null }); };
+  const add = (video, caption, thumb, to, state, at, kind = 'video') => { for (const i of to) S.jobs.push({ id: id(), video, kind, caption, thumb, at, account: i, app: S.accounts.find(a => a.id === i).app, state: state === 'waits' ? ['tt', 'yt', 'li', 'pi'].includes(S.accounts.find(a => a.id === i).app) ? 'ready' : 'queued' : state, due: at, done: state === 'done' ? at : null, link: state === 'done' ? 'sample' : null }); };
   const sent = j => { j.state = 'done'; j.done = Date.now(); j.link = 'sample'; };
   const go = {
     me(m) { if (m === 'DELETE') { S = blank(); return {}; } if (!S.email) say('Sign in first.', 401); return { ...S, used: S.jobs.filter(j => j.state === 'done').length, jobs: [...S.jobs].sort((a, b) => (b.done ?? b.due) - (a.done ?? a.due)) }; },
-    connect(m, app) { if (app === 'login') { S.email = 'you@example.com'; return ''; } const i = id(), c = S.accounts.filter(a => a.app === app).length; S.accounts.push({ id: i, app, name: (NAMES[app] ?? '@yourname') + (c ? ' ' + (c + 1) : ''), ok: 1 }); return i; },
-    accounts(m, i, act, d) { if (act === 'tiktok') return { name: 'Your name', user: 'yourname', see: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'], comment: true, duet: true, stitch: true, seconds: 600 };
-      if (m === 'PATCH') { S.accounts.find(a => a.id === i).vis = d.vis; return; }
+    connect(m, app) { if (app === 'login') { S.email = 'you@example.com'; return ''; } const i = id(), c = S.accounts.filter(a => a.app === app).length; S.accounts.push({ id: i, app, name: (NAMES[app] ?? '@yourname') + (c ? ' ' + (c + 1) : ''), ok: 1, ...(app === 'pi' ? { board: 'Good finds' } : {}) }); return i; },
+    accounts(m, i, act, d) { if (act === 'boards') return BOARDS;
+      if (act === 'tiktok') return { name: 'Your name', user: 'yourname', see: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'], comment: true, duet: true, stitch: true, seconds: 600 };
+      if (m === 'PATCH') { const a = S.accounts.find(a => a.id === i); if (d.board) a.board = BOARDS.find(b => b.id === d.board).name; else a.vis = d.vis; return; }
       S.accounts = S.accounts.filter(a => a.id !== i); S.jobs = S.jobs.filter(j => j.account !== i); S.flows = S.flows.filter(f => f.src !== i).map(f => ({ ...f, dests: f.dests.filter(x => x !== i) })).filter(f => f.dests.length); },
     flows(m, i, act, d) {
       if (m === 'DELETE') { S.flows = S.flows.filter(f => f.id !== i); return; }
