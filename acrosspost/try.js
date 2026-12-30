@@ -3,7 +3,7 @@
   const H = 36e5, D = 24 * H, KEYS = ['tt', 'ig', 'yt', 'fb', 'th', 'x', 'pi', 'li', 'gd', 'sn', 'bs', 'db'];
   const NAMES = { yt: 'Your channel', fb: 'Your Page', gd: 'Your Drive', db: 'Your Dropbox' };
   const POSTS = [['all the things you need as a content creator', 1], ['NYC bottomless brunch for $39.95', 2], ['4 things to do before 2027 to get your money together', 3], ['hotel room tour in Cancun', 7], ['$135 coffee table, honest review', 6], ['5 travel purchases that are worth the money', 8], ['things I did to save $80K+ in 2 years', 4], ['2 pm in Cancun', 5]];
-  const blank = () => ({ email: '', used: 0, limit: 1000, store: true, starts: KEYS, ready: Object.fromEntries(KEYS.map(k => [k, 1])), accounts: [], flows: [], jobs: [] });
+  const blank = () => ({ email: '', used: 0, store: true, starts: KEYS, ready: Object.fromEntries(KEYS.map(k => [k, 1])), accounts: [], flows: [], jobs: [] });
   let S, n = 0;
   try { S = JSON.parse(sessionStorage.getItem('try')); } catch {}
   S ??= blank(); n = S.n ?? 0;

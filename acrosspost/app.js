@@ -81,7 +81,7 @@ const seen = l => { const o = l.map(acc).filter(a => a.app === 'yt' && (a.vis ??
 // Plans. Paying, cards and receipts are all on Stripe's own pages.
 let want = ''; const needs = () => !!me?.pay && !me.plan, day = t => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric' }), ORDER = ['me', 'few', 'agency'];
 const reach = p => p.per === 1 ? 'One account on each app' : p.per > 99 ? 'Unlimited accounts' : `Up to ${p.per} accounts on each app`;
-const plans = skip => `<div class="size">${ORDER.filter(k => k !== skip).map(k => { const p = me.plans[k]; return `<button data-plan="${k}" id="plan-${k}" aria-pressed="${want === k}" ${busy ? 'disabled' : ''}><span><b>${p.name}</b><small>${reach(p)}<br>${p.posts.toLocaleString()} posts a month</small></span><strong>$${p.price}</strong></button>`; }).join('')}</div>`;
+const plans = skip => `<div class="size">${ORDER.filter(k => k !== skip).map(k => { const p = me.plans[k]; return `<button data-plan="${k}" id="plan-${k}" aria-pressed="${want === k}" ${busy ? 'disabled' : ''}><span><b>${p.name}</b><small>${reach(p)}<br>Unlimited posts</small></span><strong>$${p.price}</strong></button>`; }).join('')}</div>`;
 const picker = () => `<div class="first"><h1>${me.had ? 'Pick up where <em>you left off.</em>' : 'Last step. <em>Pick your plan.</em>'}</h1><p class="lead mut">${me.had ? 'Everything you set up is still here.' : 'Your accounts are connected and your workflow is ready.'} Once you pick, it turns on.</p><div style="margin-top:24px">${plans()}</div>${end('pay', want ? `Pay $${me.plans[want].price} and start` : 'Pick a plan', want)}<p class="s mut mid">Renews monthly. Switch or cancel anytime. Have a code? Add it on the next page.</p></div>`;
 const full = k => !!me.plan && me.accounts.filter(a => a.app === k && a.ok).length >= me.plan.per;
 const pays = async (path, body) => { const d = await call(path, 'POST', body); if (d.url) { location.href = d.url; await new Promise(() => {}); } }; // stays busy while Stripe's page opens
@@ -128,7 +128,7 @@ const SHEETS = {
     return ['Switch plan', `<p class="mut" style="margin-bottom:16px">${p.id === 'free' ? 'You’ll pay on the next page.' : 'Moving up? You pay the difference now. Moving down? Your price drops next month.'}</p>${plans(p.next ? '' : p.id)}${end('swapgo', !want ? 'Pick a plan' : want === p.id ? `Stay on $${me.plans[want].price}` : p.id === 'free' ? `Pay $${me.plans[want].price} and start` : up ? `Switch to $${me.plans[want].price} now` : `Switch to $${me.plans[want].price} on ${day(p.to)}`, want && want !== p.next)}`]; },
   quit: () => me.plan ? ['Cancel your plan?', `<p class="mut">You can keep posting until ${day(me.plan.to)}. After that, your workflows pause and nothing gets deleted.</p>${end('shut2', 'Keep my plan', true)}<button class="lk bad" id="quitgo" ${busy ? 'disabled' : ''}>Cancel it</button>`] : null,
   more: () => { const k = sheet.slice(5), p = me.plan, to = me.plans[ORDER.find(x => me.plans[x].per > (p?.per ?? 0))]; if (!p || !to) return null;
-    return [`Another ${APPS[k]}?`, `<div class="duo">${ap(k)}<b>+</b>${ap(k)}</div><p class="mut">Your plan has ${p.per === 1 ? 'one account' : p.per + ' accounts'} on each app. For $${to.price} a month you get ${to.per > 99 ? 'unlimited accounts' : `up to ${to.per} on each`} and ${to.posts.toLocaleString()} posts.</p>${end('swap', 'See plans', true)}<button class="lk" id="shut2">Not now</button>`]; },
+    return [`Another ${APPS[k]}?`, `<div class="duo">${ap(k)}<b>+</b>${ap(k)}</div><p class="mut">Your plan has ${p.per === 1 ? 'one account' : p.per + ' accounts'} on each app. For $${to.price} a month you get ${to.per > 99 ? 'unlimited accounts' : `up to ${to.per} on each`}.</p>${end('swap', 'See plans', true)}<button class="lk" id="shut2">Not now</button>`]; },
   you: () => ['You', `<p class="mut">${esc(me.email)}</p>${meter()}<div class="menu">${me.pay && me.plan ? `<button class="line" id="plan"><b class="g">Your plan</b><span class="mut">${me.plan.id === 'free' ? 'Free' : `$${me.plan.price} a month`}</span><span class="chev" aria-hidden="true">›</span></button>` : ''}<a class="line" href="mailto:hello@acrosspost.com"><b class="g">Get help</b></a><a class="line" href="${link('/terms')}"><b class="g">Terms</b></a><a class="line" href="${link('/privacy')}"><b class="g">Privacy</b></a><button class="line" id="out"><b class="g">Sign out</b></button><button class="line bad" id="wipe"><b>${sure === 'wipe' ? me.plan?.price && me.plan.id !== 'free' ? 'Tap again to delete everything and end your plan' : 'Tap again to delete everything' : 'Delete my account and data'}</b></button></div>`],
 };
 function open(name) { if (!sheet) { sure = ''; $('#toast').hidden = true; } sheet = name; draw(); $('#sheet').scrollTop = 0; }
@@ -136,19 +136,18 @@ function shut() { if (busy) return; sheet = ''; seeing = null; sure = ''; if (me
 $('#dlg').addEventListener('close', () => { if (sheet && !busy) shut(); });
 $('#dlg').addEventListener('cancel', e => { e.preventDefault(); shut(); });
 
-const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'sending'].includes(j.state)).length; return `<div class="used"><div class="bar-row s"><b>${me.used.toLocaleString()} of ${me.limit.toLocaleString()} posts this month</b><span class="mut">${line ? many(line, 'post') + ' in line' : ''}</span></div><div class="meter"><i style="width:${Math.min(100, me.used / me.limit * 100)}%"></i></div></div>`; };
+const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'sending'].includes(j.state)).length; return `<div class="used"><div class="bar-row s"><b>${many(me.used, 'post')} this month</b><span class="mut">${line ? many(line, 'post') + ' in line' : ''}</span></div></div>`; };
 const PAGES = {
   home() {
     if (!me.flows.length && !me.jobs.length) return `<h1>Let’s get you <em>set up</em></h1><p class="mut lead">Two quick questions, then we take it from there.</p><button class="btn go" style="margin-top:26px" id="resume">Start</button>`;
     if (needs()) return picker();
     const waits = me.jobs.filter(j => ['ready', 'check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
       need = waits.filter((j, n) => j.state !== 'file' || waits.findIndex(x => x.state === 'file' && x.video === j.video) === n), on = me.flows.filter(f => f.active);
-    const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v)), tight = me.used >= me.limit * .9; // only up top when they're running out
+    const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v));
     return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts show up here in a few minutes.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>
 ${me.late ? `<div class="late"><p><b>Your last payment didn’t go through.</b><br>Update your card to keep posting.</p><button class="btn sm" id="card" ${busy ? 'disabled' : ''}>Update my card</button></div>` : ''}${on.length ? '' : '<a class="btn go" style="margin-top:22px" href="#workflows">Go to workflows</a>'}
 ${n ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
-${tight ? meter() : ''}
-<h2 class="sec">Posts</h2>${posts.map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}${tight ? '' : meter()}`;
+<h2 class="sec">Posts</h2>${posts.map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}${meter()}`;
   },
   workflows() {
     return `<h1>Your <em>workflows</em></h1><div style="margin-top:24px">${me.flows.map(f => {
