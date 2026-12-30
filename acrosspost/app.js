@@ -18,9 +18,16 @@ async function call(path, method = 'GET', body, type) {
   if (!r?.ok) throw Object.assign(new Error(d.error ?? 'Can’t reach Acrosspost right now.'), { code: r?.status, open: d.open, again: d.again });
   return d;
 }
-async function load(quiet) {
+let retry; async function load(quiet) {
   const was = quiet && JSON.stringify(me);
-  try { me = await call('me'); } catch (e) { if (e.code !== 401 && !quiet) toast(e.message); me = e.code === 401 ? false : me; anyone = e.open; }
+  for (let n = 0; ; n++) {
+    try { me = await call('me'); break; } catch (e) {
+      if (e.code === 401) { me = false; anyone = e.open; break; }
+      if (me === null && !quiet && n < 2) { await new Promise(r => setTimeout(r, 700)); continue; } // one bad moment shouldn't stop the page from opening
+      if (me === null) { clearTimeout(retry); retry = setTimeout(load, 4000, true); } else if (!quiet) toast(e.message);
+      break;
+    }
+  }
   if (!quiet || JSON.stringify(me) !== was) draw();
   watch();
 }
@@ -219,7 +226,7 @@ function draw() {
   $('#tabs').hidden = $('#hd').hidden = !me || first || !!hail; $('#you').textContent = me ? me.email[0].toUpperCase() : '';
   for (const a of $('#tabs').children) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (me && hail) { if ($('.yay')?.dataset.k !== hail) $('#view').innerHTML = yay.page(hail, me.plans[hail].price, '<div class="end"><button class="btn" id="letsgo">Let’s go</button></div>'); }
-  else $('#view').innerHTML = me === null ? '<p class="mut">Can’t reach Acrosspost. Refresh to try again.</p>' : first ? setup() : me ? PAGES[page]()
+  else $('#view').innerHTML = me === null ? '<p class="mut">Can’t reach Acrosspost. Trying again…</p>' : first ? setup() : me ? PAGES[page]()
     : hello();
   const s = me && sheet && SHEETS[sheet.split(':')[0]](); if (!s) sheet = '';
   if (s) {
