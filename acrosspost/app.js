@@ -1,6 +1,6 @@
 // On the sample page (try.html) this same code runs with made-up posts, and nothing is sent anywhere.
-const TRY = window.TRY, $ = q => document.querySelector(q), APPS = { tt: 'TikTok', ig: 'Instagram', yt: 'YouTube', fb: 'Facebook', bs: 'Bluesky', li: 'LinkedIn', pi: 'Pinterest' };
-const NEXT = { th: 'Threads', x: 'X', gd: 'Google Drive', sn: 'Snapchat', db: 'Dropbox' };
+const TRY = window.TRY, $ = q => document.querySelector(q), APPS = { tt: 'TikTok', ig: 'Instagram', yt: 'YouTube', fb: 'Facebook', th: 'Threads', bs: 'Bluesky', li: 'LinkedIn', pi: 'Pinterest', db: 'Dropbox' };
+const NEXT = { x: 'X', gd: 'Google Drive', sn: 'Snapchat' };
 if (TRY) for (const k in NEXT) { APPS[k] = NEXT[k]; delete NEXT[k]; }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), web = u => /^https:\/\//.test(u ?? '') || TRY && u ? esc(u) : '', link = p => TRY ? p.slice(1) + '.html' : p;
 const ap = (k, m = '') => `<span class="ap ${m}"><svg aria-hidden="true"><use href="#i-${k}"/></svg></span>`;
@@ -37,7 +37,7 @@ const draft = {
   set: v => draft.run('readwrite', s => s.put(v, 1)), take: async () => { const v = await draft.run('readonly', s => s.get(1)); await draft.run('readwrite', s => s.delete(1)); return v; },
 };
 const keepFor = { get: () => { try { const v = JSON.parse(sessionStorage.getItem('back')); sessionStorage.removeItem('back'); return v; } catch {} }, set: v => { try { sessionStorage.setItem('back', JSON.stringify(v)); } catch {} } };
-const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => ['ig', 'tt', 'bs', 'li', 'pi'].includes(a), byHand = () => dst().filter(a => me.store || !stored(a.app));
+const acc = i => me.accounts.find(a => a.id === i), src = () => me.accounts.filter(a => me.starts.includes(a.app) && a.ok), dst = () => me.accounts.filter(a => a.ok), stored = a => ['ig', 'tt', 'bs', 'li', 'pi', 'th', 'db'].includes(a), byHand = () => dst().filter(a => me.store || !stored(a.app));
 // The app's name is enough until someone has two accounts on it.
 const label = a => me.accounts.filter(x => x.app === a.app).length > 1 ? `${APPS[a.app]} (${a.name})` : APPS[a.app];
 const when = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? many(Math.round(m / 60), 'hour') + ' ago' : new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
@@ -45,6 +45,7 @@ const sw = (id, on, l) => `<button class="sw" id="${id}" role="switch" aria-chec
 
 // Rows that belong together: one missing video, or one tap that posts to several apps. TikTok always has its own.
 const same = j => ['file', 'ready'].includes(j.state) && !(j.state === 'ready' && j.app === 'tt') ? me.jobs.filter(x => x.state === j.state && x.video === j.video && (x.state === 'file' || x.app !== 'tt')) : [j];
+const files = a => ['db', 'gd'].includes(a), sentTo = l => l.every(files) ? 'Saved' : 'Posted'; // these keep a copy instead of posting it
 const STATE = { queued: 'In line', sending: 'Sending now', getting: 'Getting ready', done: 'Posted', skipped: 'Skipped' };
 const pic = j => web(j.thumb) ? `<img class="pic" src="${web(j.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pic"></span>', title = j => esc(j.caption.split('\n').find(x => x.trim()) ?? 'No caption');
 function job(j) {
@@ -53,15 +54,15 @@ function job(j) {
     : j.state === 'file' ? (j.kind === 'photos' || (same(j).every(x => stored(x.app)) && !me.store) ? '' : `<label class="btn sm" ${off}>${off ? 'Sending' : 'Add video'}<input type="file" accept="video/*" data-file="${j.id}" hidden ${off}></label>`) + b('skip', 'Skip', 1)
     : j.state === 'done' && web(j.link) ? `<a class="btn sm alt" href="${web(j.link)}" target="_blank" rel="noopener">See it</a>` : j.state === 'queued' ? b('send', off ? 'Sending' : 'Send now', 1) : '';
   const all = same(j), mine = x => acc(x.account) ?? { app: x.app, name: '' }, who = [...new Set(all.map(x => mine(x).vis ?? 'public'))];
-  const line = j.state === 'ready' ? `Ready for ${and(all.map(x => label(mine(x))))}.${app === 'tt' ? '' : who.length === 1 ? ` ${VIS[who[0]]} can see it.`.replace('Only me can', 'Only you can') : ` ${all.filter(x => mine(x).vis && mine(x).vis !== 'public').map(x => `${label(mine(x))}: ${VIS[mine(x).vis].toLowerCase()}`).join('. ')}.`}` : j.note && j.state !== 'done' ? j.note : j.state === 'done' ? 'Posted ' + when(j.done).replace('Just', 'just') : STATE[j.state];
+  const line = j.state === 'ready' ? `Ready for ${and(all.map(x => label(mine(x))))}.${app === 'tt' ? '' : who.length === 1 ? ` ${VIS[who[0]]} can see it.`.replace('Only me can', 'Only you can') : ` ${all.filter(x => mine(x).vis && mine(x).vis !== 'public').map(x => `${label(mine(x))}: ${VIS[mine(x).vis].toLowerCase()}`).join('. ')}.`}` : j.note && j.state !== 'done' ? j.note : j.state === 'done' ? sentTo([app]) + ' ' + when(j.done).replace('Just', 'just') : STATE[j.state];
   return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3><div class="to">${all.map(x => ap(x.app)).join('')}<span class="s mut">${esc(line)}</span></div></div><div class="act">${act}</div></div>`;
 }
 
 const leaving = j => j.state === 'queued' && stored(j.app) && j.due <= Date.now() && !!acc(j.account)?.ok; // goes by itself in a moment
 function post(all) { // one row for each post, with every app it went to
   const j = all[0], due = all.filter(x => x.state === 'queued' && !leaving(x)), done = all.filter(x => x.state === 'done'), off = busy === j.video ? 'disabled' : '';
-  const line = done.length ? 'Posted ' + when(Math.max(...done.map(x => x.done))).replace('Just', 'just') : '';
-  return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3>${line ? `<span class="s mut">${esc(line)}</span>` : ''}<div class="went">${all.map(x => { const t = `${ap(x.app)}<span>${x.state === 'done' ? web(x.link) ? 'See it' : 'Posted' : STATE[x.state]}</span>`; return x.state === 'done' && web(x.link) ? `<a href="${web(x.link)}" target="_blank" rel="noopener" aria-label="See it on ${APPS[x.app]}">${t}</a>` : `<span title="${esc(x.note ?? '')}">${t}</span>`; }).join('')}</div></div>${due.length ? `<div class="act"><button class="btn sm alt" data-now="${j.video}" ${off}>${off ? 'Sending' : 'Send now'}</button></div>` : ''}</div>`;
+  const line = done.length ? sentTo(done.map(x => x.app)) + ' ' + when(Math.max(...done.map(x => x.done))).replace('Just', 'just') : '';
+  return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3>${line ? `<span class="s mut">${esc(line)}</span>` : ''}<div class="went">${all.map(x => { const t = `${ap(x.app)}<span>${x.state === 'done' ? web(x.link) ? 'See it' : sentTo([x.app]) : STATE[x.state]}</span>`; return x.state === 'done' && web(x.link) ? `<a href="${web(x.link)}" target="_blank" rel="noopener" aria-label="See it on ${APPS[x.app]}">${t}</a>` : `<span title="${esc(x.note ?? '')}">${t}</span>`; }).join('')}</div></div>${due.length ? `<div class="act"><button class="btn sm alt" data-now="${j.video}" ${off}>${off ? 'Sending' : 'Send now'}</button></div>` : ''}</div>`;
 }
 
 // One grid for picking apps, used everywhere. An app that isn't connected yet is a link to connect it.
@@ -77,7 +78,7 @@ const end = (id, t, ok) => `<div class="end"><button class="btn" id="${id}" ${ok
 const VIS = { public: 'Everyone', unlisted: 'Anyone with the link', private: 'Only me' };
 // YouTube has to let people choose this. It's set once for each channel, so nobody is asked every time.
 const vis = a => `<label class="field" for="vis">Who can see new videos</label><select id="vis" ${busy ? 'disabled' : ''}>${Object.entries(VIS).map(([k, t]) => `<option value="${k}" ${k === (a.vis ?? 'public') ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
-const seen = l => { const o = l.map(acc).filter(a => a.app === 'yt' && (a.vis ?? 'public') !== 'public'), open = l.some(i => acc(i).app !== 'tt' && !o.includes(acc(i))); // TikTok asks on its own page
+const seen = l => { const o = l.map(acc).filter(a => a.app === 'yt' && (a.vis ?? 'public') !== 'public'), open = l.some(i => acc(i).app !== 'tt' && !files(acc(i).app) && !o.includes(acc(i))); // TikTok asks on its own page
   return open || o.length ? `<p class="s mut seen">${[open && 'Everyone can see these posts.', ...o.map(a => `${esc(label(a))}: ${VIS[a.vis].toLowerCase()}.`)].filter(Boolean).join(' ')}</p>` : ''; };
 
 // Pinterest needs a board. It's picked once for each account.
