@@ -112,6 +112,11 @@ const getPins = i => { pins[i] = []; pins[i].wait = 1; call(`accounts/${i}/board
 const board = a => { const l = pins[a.id]; if (!l) setTimeout(() => pins[a.id] || getPins(a.id)); const t = label(a).replace('Pinterest', 'Pinterest board');
   return `<label class="field" for="b-${a.id}">${esc(t)}</label>${l && !l.wait && !l.length ? `<p class="s ${l.bad ? 'bad' : 'mut'}">${esc(l.bad ?? 'You don’t have a board yet. Make one on Pinterest, then come back.')}</p><button class="btn sm alt" style="margin-top:10px" data-pins="${a.id}">Look again</button>` : `<select id="b-${a.id}" data-board="${a.id}" ${busy || !l || l.wait ? 'disabled' : ''}>${a.board ? '' : `<option value="">${!l || l.wait ? 'Getting your boards' : 'Pick a board'}</option>`}${a.board && !l?.some(b => b.name === a.board) ? `<option value="" selected>${esc(a.board)}</option>` : ''}${(l ?? []).map(b => `<option value="${esc(b.id)}" ${b.name === a.board ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`}`; };
 
+// Someone's own posts on one account, straight from that app. Facebook also lets them change or delete the ones sent from here.
+const SHOWS = ['ig', 'fb', 'th'], theirs = {}, getPosts = i => { theirs[i] = { wait: 1, l: theirs[i]?.l }; return call(`accounts/${i}/posts`).then(l => theirs[i] = { l }, e => theirs[i] = { bad: e.message }).then(draw); };
+const first = x => x.text.split('\n').find(t => t.trim()) ?? 'No caption', onDay = t => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }); let words = null;
+const tile = x => `<button data-post="${esc(x.id)}" aria-label="${esc(first(x))}">${web(x.pic) ? `<img src="${web(x.pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span>${esc(first(x))}</span></button>`;
+
 // Plans. Paying, cards and receipts are all on Stripe's own pages.
 let want = ''; const needs = () => !!me?.pay && !me.plan, day = t => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric' }), ORDER = ['me', 'few', 'agency'];
 const reach = p => p.per === 1 ? 'One account on each app' : p.per > 99 ? 'Unlimited accounts' : `Up to ${p.per} accounts on each app`;
@@ -155,7 +160,13 @@ const SHEETS = {
     return ['Post to TikTok', s.media ? `<div class="shot ${s.media.length > 1 ? 'lots' : ''}"><div class="pics" id="media"></div><textarea id="words" maxlength="${s.kind === 'photos' ? 4000 : 2200}" aria-label="Caption" placeholder="Write a caption" ${busy ? 'disabled' : ''}>${esc(s.caption)}</textarea></div>${tiktoks(s, [s.account], s.kind)}${ttEnd([s.account], 'lookgo', 'Post it', tiktoksOk(s, [s.account], s.kind))}` : `<p class="mut">${esc(s.bad ?? 'Getting your post')}</p>${s.bad ? end('lookagain', 'Try again', true) : ''}`]; },
   tikflow: () => ['Your TikTok settings', `<p class="mut">TikTok asks you to pick these yourself. You can change them on any post.</p>${tiktoks(make, make.dests)}${ttEnd(make.dests, 'on', make.id ? 'Save' : 'Turn it on', make.src && make.dests.length && tiktoksOk(make, make.dests))}${setting() ? '' : '<button class="lk" id="toflow">Back</button>'}`],
   add: () => ['Add an account', `<p class="mut">You sign in on the app’s own page. We never see your password.</p>${grid('add', null, { again: true })}${sheet.includes(':') ? '<button class="lk" id="less">Back</button>' : later()}`],
-  acc: () => { const a = acc(sheet.slice(4)); return a ? [APPS[a.app], `<p class="mut">${esc(a.name)}</p>${a.ok ? a.again ? '<p style="margin-top:8px">LinkedIn wants a fresh sign-in every two months. It’s that time.</p>' : '' : '<p class="bad" style="margin-top:8px">Needs connecting again.</p>'}${a.app === 'yt' ? vis(a) : a.app === 'pi' && a.ok ? board(a) : ''}${me.ready[a.app] ? `<a class="btn wide" href="/connect/${a.app}" ${a.again ? 'data-again' : ''}>${!a.again ? `Add another ${APPS[a.app]}` : 'Connect again'}</a>` : ''}<button class="btn alt wide" id="rm" style="margin-bottom:18px" ${busy ? 'disabled' : ''}>${sure === 'rm' ? 'Tap again to remove' : 'Remove this one'}</button>`] : null; },
+  acc: () => { const a = acc(sheet.slice(4)); return a ? [APPS[a.app], `<p class="mut">${esc(a.name)}</p>${a.ok ? a.again ? '<p style="margin-top:8px">LinkedIn wants a fresh sign-in every two months. It’s that time.</p>' : '' : '<p class="bad" style="margin-top:8px">Needs connecting again.</p>'}${a.app === 'yt' ? vis(a) : a.app === 'pi' && a.ok ? board(a) : ''}${SHOWS.includes(a.app) && a.ok ? `<div class="menu"><button class="line" data-posts="${a.id}"><b class="g">Your posts</b><span class="chev" aria-hidden="true">›</span></button></div>` : ''}${me.ready[a.app] ? `<a class="btn wide" href="/connect/${a.app}" ${a.again ? 'data-again' : ''}>${!a.again ? `Add another ${APPS[a.app]}` : 'Connect again'}</a>` : ''}<button class="btn alt wide" id="rm" style="margin-bottom:18px" ${busy ? 'disabled' : ''}>${sure === 'rm' ? 'Tap again to remove' : 'Remove this one'}</button>`] : null; },
+  posts: () => { const i = sheet.slice(6), a = acc(i), t = theirs[i]; if (!a) return null;
+    return [`Your ${APPS[a.app]} posts`, `<p class="mut">${esc(a.name)}</p>${t?.l?.length ? `<div class="mine">${t.l.map(tile).join('')}</div>` : `<p class="${t?.bad ? 'bad' : 'mut'}" style="margin:22px 0">${esc(t?.bad ?? (t?.l && !t.wait ? 'Nothing here yet.' : 'Getting your posts'))}</p>${t?.bad ? end('postsagain', 'Try again', true) : ''}`}<button class="lk" data-acc="${a.id}">Back</button>`]; },
+  one: () => { const [, i, n] = sheet.split(':'), a = acc(i), x = theirs[i]?.l?.find(x => x.id === n); if (!x) return null;
+    const show = (x.all?.length ? x.all : [{ pic: x.pic }]).map(m => m.video && web(m.url) ? `<video src="${web(m.url)}" ${web(m.pic) ? `poster="${web(m.pic)}"` : ''} controls playsinline preload="metadata"></video>` : web(m.url ?? m.pic) ? `<img src="${web(m.url ?? m.pic)}" alt="" referrerpolicy="no-referrer">` : '').join(''), off = busy ? 'disabled' : '';
+    return [`Your ${APPS[a.app]} post`, `${show ? `<div class="seen1">${show}</div>` : ''}${words === null ? `<p class="cap">${esc(x.text) || '<span class="mut">No caption</span>'}</p><p class="s mut">${onDay(x.at)}</p>` : `<label class="field" for="reword">Caption</label><textarea id="reword" maxlength="5000" ${off}>${esc(words)}</textarea>`}
+${words !== null ? `${end('resave', 'Save', words.trim())}<button class="lk" id="reback">Back</button>` : `<div class="act2">${web(x.link) ? `<a class="btn" href="${web(x.link)}" target="_blank" rel="noopener">See it on ${APPS[a.app]}</a>` : ''}${x.ours ? `<button class="btn alt" id="reopen" ${off}>Edit caption</button><button class="btn alt bad" id="unpost" ${off}>${sure === 'unpost' ? 'Tap again to delete' : busy ? 'One moment' : 'Delete'}</button>` : ''}</div><button class="lk" data-posts="${a.id}">Back</button>`}`]; },
   plan: () => { const p = me.plan; if (!p) return null; const free = p.id === 'free', now = p.next ? me.plans[p.next] : null;
     return ['Your plan', `<b>${p.name}</b>${free ? '' : `<div class="now"><strong>$${p.price}</strong><span class="mut">a month</span></div>`}<p class="mut">${reach(me.plans[free ? 'agency' : p.id])}. ${free ? 'You won’t be charged.' : me.late ? 'Your last payment didn’t go through.' : p.ends ? `Ends ${day(p.to)}.` : now ? `Changes to ${now.name}, $${now.price}, on ${day(p.to)}.` : `Next payment ${day(p.to)}.`}</p>${end(me.late ? 'card' : p.ends ? 'keep' : 'swap', me.late ? 'Update my card' : p.ends ? 'Keep my plan' : 'Switch plan', true)}${free ? '' : `${me.late ? '' : '<button class="lk" id="card">Change card or see receipts</button>'}${p.ends ? '' : '<button class="lk" id="quit">Cancel plan</button>'}`}`]; },
   swap: () => { const p = me.plan; if (!p) return null; const up = ORDER.indexOf(want) > ORDER.indexOf(p.id);
@@ -337,6 +348,13 @@ document.addEventListener('click', e => {
   else if (i === 'less') open(sheet.slice(4));
   else if (i === 'ac') open('add');
   else if (d.acc) open('acc:' + d.acc);
+  else if (d.posts) { if (!sheet.startsWith('one:')) getPosts(d.posts); open('posts:' + d.posts); }
+  else if (i === 'postsagain') { getPosts(sheet.slice(6)); draw(); }
+  else if (d.post) { words = null; open(`one:${sheet.slice(6)}:${d.post}`); }
+  else if (i === 'reopen') { const [, a, n] = sheet.split(':'); words = theirs[a].l.find(x => x.id === n).text; draw(); $('#reword').focus(); }
+  else if (i === 'reback') { words = null; draw(); }
+  else if (i === 'resave') { const [, a, n] = sheet.split(':'); doing('x', async () => { await call(`accounts/${a}/posts/${n}`, 'PATCH', { text: words }); theirs[a].l.find(x => x.id === n).text = words; words = null; toast('Saved on Facebook'); }); }
+  else if (i === 'unpost') { const [, a, n] = sheet.split(':'); twice('unpost', () => doing('x', async () => { await call(`accounts/${a}/posts/${n}`, 'DELETE'); theirs[a].l = theirs[a].l.filter(x => x.id !== n); sheet = 'posts:' + a; toast('Deleted from Facebook'); })); }
   else if (d.flow) { const f = me.flows.find(x => x.id === d.flow), o = {}; for (const [k, v] of Object.entries(f.opts ?? {})) if (v) o[k] = { ...v, promo: !!(v.promo || v.brand || v.branded) }; make = { id: f.id, src: f.src, dests: [...f.dests], old: f.old, perDay: f.perDay, opts: o }; open('flow'); }
   else if (d.src) { into = ''; make.src = d.src; make.dests = make.dests.filter(x => x !== d.src); sheet ? open('flow') : top(); }
   else if (d.dst) { make.dests = flip(make.dests, d.dst); draw(); }
@@ -399,7 +417,7 @@ async function sendFile(job, f) { // sends one picked file to every app waiting 
     for (const j of same(job).filter(x => !stored(x.app))) { const r = await call(`jobs/${j.id}/file`, 'PUT', f, type); if (!last || r.state !== 'done') last = r; }
     said(last); });
 }
-document.addEventListener('input', e => { if (e.target.id === 'cap') add.caption = e.target.value; else if (e.target.id === 'words') seeing.caption = e.target.value; });
+document.addEventListener('input', e => { if (e.target.id === 'cap') add.caption = e.target.value; else if (e.target.id === 'words') seeing.caption = e.target.value; else if (e.target.id === 'reword') { words = e.target.value; $('#resave').disabled = !words.trim(); } });
 document.addEventListener('change', e => { const t = e.target, f = t.files?.[0];
   if (t.id === 'vf') void picked([...t.files]); else if (t.dataset.see) { opt(picks(), t.dataset.see).privacy = t.value; draw(); }
   else if (t.dataset.board && t.value) { const x = t.dataset.board, v = t.value; doing('x', async () => { await call('accounts/' + x, 'PATCH', { board: v }); toast('Saved'); }); }
@@ -429,5 +447,6 @@ if (back && me) { // Stripe can take a few seconds to tell us
   busy = ''; if (me.plan && me.plan.id !== 'free') await cheer(me.plan.id); else { draw(); toast('Your payment is still going through. Check back in a minute.'); }
 }
 const had = TRY ? null : await draft.take(); if (was && me && had?.files?.length) { add = had.add; await picked(had.files, true); }
+if (location.hash === '#plan' && me?.plan) { try { history.replaceState(null, '', '#home'); } catch {} open('plan'); } // from the renewal email
 if (was && me) { joined(was, me.accounts.find(a => a.app === was.app && a.ok && !was.had.includes(a.id))?.id); try { history.replaceState(null, '', '#' + page); } catch {} draw(); }
 void fresher();

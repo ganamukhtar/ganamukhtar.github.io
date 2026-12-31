@@ -14,7 +14,10 @@
   const go = {
     me(m) { if (m === 'DELETE') { S = blank(); return {}; } if (!S.email) say('Sign in first.', 401); return { ...S, used: S.jobs.filter(j => j.state === 'done').length, jobs: [...S.jobs].sort((a, b) => (b.done ?? b.due) - (a.done ?? a.due)) }; },
     connect(m, app) { if (app === 'login') { S.email = 'you@example.com'; return ''; } const i = id(), c = S.accounts.filter(a => a.app === app).length; S.accounts.push({ id: i, app, name: (NAMES[app] ?? '@yourname') + (c ? ' ' + (c + 1) : ''), ok: 1, ...(app === 'pi' ? { board: 'Good finds' } : {}) }); return i; },
-    accounts(m, i, act, d) { if (act === 'boards') return BOARDS;
+    accounts(m, i, act, d, which) { if (act === 'boards') return BOARDS;
+      if (act === 'posts') { const app = S.accounts.find(a => a.id === i).app, l = S.mine ??= {};
+        l[i] ??= POSTS.map(([text, p], k) => ({ id: 'p' + p, text, pic: `try/${p}.jpg`, link: 'sample', at: Date.now() - (k + 1) * D, ours: app === 'fb' && k < 4 }));
+        if (m === 'PATCH') l[i].find(x => x.id === which).text = d.text; if (m === 'DELETE') l[i] = l[i].filter(x => x.id !== which); return m === 'GET' ? l[i] : {}; }
       if (act === 'tiktok') return { name: 'Your name', user: 'yourname', see: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'], comment: true, duet: true, stitch: true, seconds: 600 };
       if (m === 'PATCH') { const a = S.accounts.find(a => a.id === i); if (d.board) a.board = BOARDS.find(b => b.id === d.board).name; else a.vis = d.vis; return; }
       S.accounts = S.accounts.filter(a => a.id !== i); S.jobs = S.jobs.filter(j => j.account !== i); S.flows = S.flows.filter(f => f.src !== i).map(f => ({ ...f, dests: f.dests.filter(x => x !== i) })).filter(f => f.dests.length); },
@@ -28,5 +31,5 @@
     jobs(m, i, act) { const j = S.jobs.find(x => x.id === i); if (act === 'look') return { caption: j.caption, opts: S.flows.find(f => f.opts?.[j.account])?.opts[j.account], files: [{ type: 'photo', url: j.thumb }] }; if (act === 'skip') j.state = 'skipped'; else sent(j); return { state: j.state }; },
     go() { S.jobs.filter(j => j.state === 'queued').forEach(sent); }, out() { S.email = ''; }, email() {}, code() { S.email = 'you@example.com'; },
   };
-  window.TRY = async (path, method = 'GET', body) => { const [w, i, act] = path.split('?')[0].split('/'); await new Promise(r => setTimeout(r, w === 'me' ? 0 : 220)); const out = JSON.parse(JSON.stringify(go[w](method, i, act, body) ?? null)); save(); return out ?? {}; };
+  window.TRY = async (path, method = 'GET', body) => { const [w, i, act, which] = path.split('?')[0].split('/'); await new Promise(r => setTimeout(r, w === 'me' ? 0 : 220)); const out = JSON.parse(JSON.stringify(go[w](method, i, act, body, which) ?? null)); save(); return out ?? {}; };
 }
