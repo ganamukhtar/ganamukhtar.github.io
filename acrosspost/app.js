@@ -10,32 +10,37 @@ const mem = { get: k => { try { return localStorage.getItem(k); } catch {} }, se
 let skipped = !TRY && mem.get('skip');
 
 let tm; const toast = t => { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(tm); tm = setTimeout(() => e.hidden = true, 4500); };
+// A connection can drop for a second, so try again quietly before saying anything. Paying and emailing codes are never repeated.
+const again = (path, method, file) => !file && (method !== 'POST' || /^(flows|videos|check|go|jobs)\b/.test(path)), rest = ms => new Promise(r => setTimeout(r, ms));
 async function call(path, method = 'GET', body, type) {
   if (TRY) return TRY(path, method, body);
-  const file = body instanceof Blob;
-  const r = await fetch('/api/' + path, { method, headers: body ? { 'Content-Type': file ? type : 'application/json' } : {}, body: file ? body : body && JSON.stringify(body) }).catch(() => null);
-  const d = await r?.json().catch(() => ({})) ?? {};
-  if (!r?.ok) throw Object.assign(new Error(d.error ?? 'Can’t reach Acrosspost right now.'), { code: r?.status, open: d.open, again: d.again });
+  const file = body instanceof Blob, tries = again(path, method, file) ? [0, 300, 900, 2000, 3000] : [0];
+  if (!file && body && ['flows', 'videos'].includes(path)) body = { ...body, once: crypto.randomUUID().replaceAll('-', '') }; // so it's only added once
+  let r, d;
+  for (const [n, ms] of tries.entries()) {
+    if (ms) await rest(ms);
+    r = await fetch('/api/' + path, { method, headers: body ? { 'Content-Type': file ? type : 'application/json' } : {}, body: file ? body : body && JSON.stringify(body), signal: path === 'me' && method === 'GET' ? AbortSignal.timeout(12e3) : undefined }).catch(() => null);
+    d = await r?.json().catch(() => null) ?? null;
+    if (n && r && (method === 'DELETE' && r.status === 404 || path.startsWith('jobs/') && r.status === 409)) return {}; // the first try got through after all
+    if (r && d && r.status < 500) break;
+  }
+  if (!r?.ok || !d) throw Object.assign(new Error(d?.error ?? 'That didn’t go through. Check your internet and try again.'), { code: r?.status, open: d?.open, again: d?.again });
   return d;
 }
 let retry; async function load(quiet) {
   const was = quiet && JSON.stringify(me);
-  for (let n = 0; ; n++) {
-    try { me = await call('me'); break; } catch (e) {
-      if (e.code === 401) { me = false; anyone = e.open; break; }
-      if (me === null && !quiet && n < 2) { await new Promise(r => setTimeout(r, 700)); continue; } // one bad moment shouldn't stop the page from opening
-      if (me === null) { clearTimeout(retry); retry = setTimeout(load, 4000, true); } else if (!quiet) toast(e.message);
-      break;
-    }
+  try { me = await call('me'); } catch (e) {
+    if (e.code === 401) { me = false; anyone = e.open; }
+    else if (me === null) { clearTimeout(retry); retry = setTimeout(load, 4000, true); } else if (!quiet) toast(e.message);
   }
   if (!quiet || JSON.stringify(me) !== was) draw();
   watch();
 }
 // While posts are on their way, keep them moving and show how they're doing.
 let soon, quick = 0; function watch() {
-  clearTimeout(soon); if (TRY || !me) return;
-  const next = !TRY && me.jobs.some(leaving); if (!next) quick = 0; if (!next && !me.jobs.some(j => ['getting', 'sending'].includes(j.state))) return;
-  soon = setTimeout(async () => { if (document.hidden || page !== 'home' || busy || sure) return watch(); await call('go', 'POST').catch(() => {}); if (page === 'home' && !busy && !sure && !sheet) await load(true); else watch(); }, next && quick++ < 3 ? 500 : 3000);
+  clearTimeout(soon); if (!me) return;
+  const next = me.jobs.some(leaving); if (!next) quick = 0; if (!next && !me.jobs.some(j => ['getting', 'sending'].includes(j.state))) return;
+  soon = setTimeout(async () => { if (document.hidden || page !== 'home' || busy || sure) return watch(); await call('go', 'POST').catch(() => {}); if (page === 'home' && !busy && !sure && !sheet) await load(true); else watch(); }, TRY ? 1500 : next && quick++ < 3 ? 500 : 3000);
 }
 // A post you've started waits in this browser while you connect an app, then goes away.
 const draft = {
@@ -53,7 +58,7 @@ const sw = (id, on, l) => `<button class="sw" id="${id}" role="switch" aria-chec
 // Rows that belong together: one missing video, or one tap that posts to several apps. TikTok always has its own.
 const same = j => ['file', 'ready'].includes(j.state) && !(j.state === 'ready' && j.app === 'tt') ? me.jobs.filter(x => x.state === j.state && x.video === j.video && (x.state === 'file' || x.app !== 'tt')) : [j];
 const files = a => ['db', 'gd'].includes(a), sentTo = l => l.every(files) ? 'Saved' : 'Posted'; // these keep a copy instead of posting it
-const STATE = { queued: 'In line', sending: 'Sending now', getting: 'Getting ready', done: 'Posted', skipped: 'Skipped' };
+const STATE = { queued: 'Sending', sending: 'Sending', getting: 'Sending', done: 'Posted', skipped: 'Skipped' };
 const pic = j => web(j.thumb) ? `<img class="pic" src="${web(j.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pic"></span>', title = j => esc(j.caption.split('\n').find(x => x.trim()) ?? 'No caption');
 function job(j) {
   const app = j.app, off = busy === j.id ? 'disabled' : '', b = (d, t, alt) => `<button class="btn sm ${alt ? 'alt' : ''}" data-${d}="${j.id}" ${off}>${t}</button>`;
@@ -65,11 +70,12 @@ function job(j) {
   return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3><div class="to">${all.map(x => ap(x.app)).join('')}<span class="s mut">${esc(line)}</span></div></div><div class="act">${act}</div></div>`;
 }
 
-const leaving = j => j.state === 'queued' && stored(j.app) && j.due <= Date.now() && !!acc(j.account)?.ok; // goes by itself in a moment
+const leaving = j => j.state === 'queued' && j.due <= Date.now() + 6e4 && !!acc(j.account)?.ok; // goes by itself in a moment
+const held = j => j.state === 'queued' && !leaving(j), how = j => !held(j) ? STATE[j.state] : acc(j.account)?.ok ? 'Trying again soon' : 'Needs connecting again';
 function post(all) { // one row for each post, with every app it went to
-  const j = all[0], due = all.filter(x => x.state === 'queued' && !leaving(x)), done = all.filter(x => x.state === 'done'), off = busy === j.video ? 'disabled' : '';
+  const j = all[0], due = all.filter(x => held(x) && acc(x.account)?.ok), done = all.filter(x => x.state === 'done'), off = busy === j.video ? 'disabled' : '';
   const line = done.length ? sentTo(done.map(x => x.app)) + ' ' + when(Math.max(...done.map(x => x.done))).replace('Just', 'just') : '';
-  return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3>${line ? `<span class="s mut">${esc(line)}</span>` : ''}<div class="went">${all.map(x => { const done = x.state === 'done', to = done && (web(x.link) || web(acc(x.account)?.page)); return `<span title="${esc(x.note ?? '')}">${ap(x.app)}<span>${done ? sentTo([x.app]) : STATE[x.state]}</span>${to ? `<a href="${to}" target="_blank" rel="noopener" aria-label="See it on ${APPS[x.app]}">See it</a>` : ''}</span>`; }).join('')}</div></div>${due.length ? `<div class="act"><button class="btn sm alt" data-now="${j.video}" ${off}>${off ? 'Sending' : 'Send now'}</button></div>` : ''}</div>`;
+  return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3>${line ? `<span class="s mut">${esc(line)}</span>` : ''}<div class="went">${all.map(x => { const done = x.state === 'done', to = done && (web(x.link) || web(acc(x.account)?.page)); return `<span title="${esc(x.note ?? '')}">${ap(x.app)}<span>${done ? sentTo([x.app]) : how(x)}</span>${to ? `<a href="${to}" target="_blank" rel="noopener" aria-label="See it on ${APPS[x.app]}">See it</a>` : ''}</span>`; }).join('')}</div></div>${due.length ? `<div class="act"><button class="btn sm alt" data-now="${j.video}" ${off}>${off ? 'Sending' : 'Send now'}</button></div>` : ''}</div>`;
 }
 
 // One grid for picking apps, used everywhere. An app that isn't connected yet is a link to connect it.
@@ -152,7 +158,7 @@ function shut() { if (busy) return; sheet = ''; seeing = null; sure = ''; if (me
 $('#dlg').addEventListener('close', () => { if (sheet && !busy) shut(); });
 $('#dlg').addEventListener('cancel', e => { e.preventDefault(); shut(); });
 
-const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'sending'].includes(j.state)).length; return `<div class="used"><div class="bar-row s"><b>${many(me.used, 'post')} this month</b><span class="mut">${line ? many(line, 'post') + ' in line' : ''}</span></div></div>`; };
+const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'sending'].includes(j.state)).length; return `<div class="used"><div class="bar-row s"><b>${many(me.used, 'post')} this month</b><span class="mut">${line ? many(line, 'post') + ' sending' : ''}</span></div></div>`; };
 const PAGES = {
   home() {
     if (!me.flows.length && !me.jobs.length) return `<h1>Let’s get you <em>set up</em></h1><p class="mut lead">Two quick questions, then we take it from there.</p><button class="btn go" style="margin-top:26px" id="resume">Start</button>`;
@@ -160,7 +166,7 @@ const PAGES = {
     const waits = me.jobs.filter(j => ['ready', 'check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
       need = waits.filter(j => same(j)[0] === j), on = me.flows.filter(f => f.active);
     const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v));
-    return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts show up here in a few minutes.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>
+    return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts show up here by themselves.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>
 ${me.late ? `<div class="late"><p><b>Your last payment didn’t go through.</b><br>Update your card to keep posting.</p><button class="btn sm" id="card" ${busy ? 'disabled' : ''}>Update my card</button></div>` : ''}${on.length ? '' : '<a class="btn go" style="margin-top:22px" href="#workflows">Go to workflows</a>'}
 ${n ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
 <h2 class="sec">Posts</h2>${posts.map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}${meter()}`;
@@ -375,8 +381,8 @@ addEventListener('popstate', () => turn(location.hash.slice(1)));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !busy && !make && !sheet) load().then(fresher); });
 // New posts show up by themselves while Home is open.
 const quiet = () => !TRY && !!me && !document.hidden && page === 'home' && !busy && !sheet && !sure && me.flows.some(f => f.active);
-async function fresher() { if (quiet()) await call('check', 'POST').then(() => quiet() && load(true)).catch(() => {}); }
-setInterval(fresher, 60e3);
+async function fresher() { if (quiet() && navigator.onLine) await call('check', 'POST').then(() => quiet() && load(true)).catch(() => {}); }
+setInterval(fresher, 15e3);
 note(); if (PAGES[location.hash.slice(1)]) page = location.hash.slice(1);
 const was = TRY ? null : keepFor.get(), back = !TRY && location.hash === '#paid'; await load();
 if (back && me) { // Stripe can take a few seconds to tell us
