@@ -31,7 +31,7 @@ let retry; async function load(quiet) {
   const was = quiet && JSON.stringify(me);
   try { me = await call('me'); } catch (e) {
     if (e.code === 401) { me = false; anyone = e.open; }
-    else if (me === null) { clearTimeout(retry); retry = setTimeout(load, 4000, true); } else if (!quiet) toast(e.message);
+    else { clearTimeout(retry); retry = setTimeout(load, me === null ? 4000 : 10e3, true); } // only refreshing, so there's nothing to tell the person
   }
   if (!quiet || JSON.stringify(me) !== was) draw();
   watch();
@@ -118,7 +118,7 @@ const alone = () => me.auto ?? [];
 const itself = l => l.map(acc).filter(a => alone().includes(a.app)).map(a => `${a.name} on ${APPS[a.app]}`);
 const asks = l => (itself(l).length ? `<p class="s mut seen">New posts will go to ${esc(and(itself(l)))} by themselves. Pause any time.</p>` : '') + need(l.filter(i => !alone().includes(acc(i).app)));
 const need = l => { const a = ['tt', 'yt', 'li', 'pi'].filter(k => l.some(i => acc(i).app === k)).map(k => APPS[k]); return a.length ? `<p class="s mut seen">${and(a)} ${a.length > 1 ? 'need' : 'needs'} your OK on each post. We’ll get it ready, then you tap to post.</p>` : ''; };
-const choose = () => `${grid('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? `A few a day. Skips what’s already there${make.dests.some(i => acc(i).app === 'li') ? ', except on LinkedIn' : ''}` : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${boardless(make.dests).map(board).join('')}${seen(make.dests)}${asks(make.dests)}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Songs you add inside Instagram stay on Instagram.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length && !boardless(make.dests).length)}`;
+const choose = () => `${grid('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? `A few a day. Skips what’s already there${make.dests.some(i => acc(i).app === 'li') ? ', except on LinkedIn' : ''}` : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${boardless(make.dests).map(board).join('')}${seen(make.dests)}${asks(make.dests)}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Instagram won’t share Reels that use its songs. Videos with your own sound are good to go.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length && !boardless(make.dests).length)}`;
 function setup() {
   tidyMake();
   return `<div class="first">${make.src
@@ -383,6 +383,13 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
 const quiet = () => !TRY && !!me && !document.hidden && page === 'home' && !busy && !sheet && !sure && me.flows.some(f => f.active);
 async function fresher() { if (quiet() && navigator.onLine) await call('check', 'POST').then(() => quiet() && load(true)).catch(() => {}); }
 setInterval(fresher, 15e3);
+// A page left open picks up our latest fixes by itself, but never in the middle of something.
+let built; async function newest() {
+  if (TRY || document.hidden) return;
+  const t = await fetch('/app.js', { method: 'HEAD', cache: 'no-store' }).then(r => r.ok ? r.headers.get('etag')?.replace('W/', '') : null, () => null); if (!t) return;
+  if (t !== (built ??= t) && !busy && !sheet && !make && !sure && !hail && !shots.length && !(me === false && (way || mailTo))) location.reload();
+}
+void newest(); setInterval(newest, 3e5); document.addEventListener('visibilitychange', newest);
 note(); if (PAGES[location.hash.slice(1)]) page = location.hash.slice(1);
 const was = TRY ? null : keepFor.get(), back = !TRY && location.hash === '#paid'; await load();
 if (back && me) { // Stripe can take a few seconds to tell us
