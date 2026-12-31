@@ -37,10 +37,11 @@ let retry; async function load(quiet) {
   watch();
 }
 // While posts are on their way, keep them moving and show how they're doing.
+const live = () => ['home', 'workflows', 'flow'].includes(page);
 let soon, quick = 0; function watch() {
   clearTimeout(soon); if (!me) return;
   const next = me.jobs.some(leaving); if (!next) quick = 0; if (!next && !me.jobs.some(j => ['getting', 'sending'].includes(j.state))) return;
-  soon = setTimeout(async () => { if (document.hidden || page !== 'home' || busy || sure) return watch(); await call('go', 'POST').catch(() => {}); if (page === 'home' && !busy && !sure && !sheet) await load(true); else watch(); }, TRY ? 1500 : next && quick++ < 3 ? 500 : 3000);
+  soon = setTimeout(async () => { if (document.hidden || !live() || busy || sure) return watch(); await call('go', 'POST').catch(() => {}); if (live() && !busy && !sure && !sheet) await load(true); else watch(); }, TRY ? 1500 : next && quick++ < 3 ? 500 : 3000);
 }
 // A post you've started waits in this browser while you connect an app, then goes away.
 const draft = {
@@ -84,9 +85,20 @@ const grid = (kind, on, { skip, only, no = {}, keys = Object.keys(APPS), again }
   const join = me.ready[k] && !only && !(skip && acc(skip)?.app === k) ? `<a href="/connect/${k}">${ap(k)}<span>${APPS[k]}</span></a>` : '';
   return mine.length ? mine.map(a => no[k] ? `<button class="no" disabled>${ap(k)}<span>${APPS[k]}<small>${no[k]}</small></span></button>` : `<button data-${kind}="${a.id}" id="${kind}-${a.id}" ${on ? `aria-pressed="${on.includes(a.id)}"` : ''} ${busy ? 'disabled' : ''}>${ap(k)}<span>${APPS[k]}${mine.length > 1 ? `<small>${esc(a.name)}</small>` : ''}</span></button>`) : [join];
 }).join('')}</div>`;
+// With lots of accounts, each app shows once. Tapping it opens just that app's accounts.
+let into = ''; const wide = () => me.accounts.length > 8, lots = n => `${n} account${n === 1 ? '' : 's'}`;
+const byApp = (kind, on, { skip, only, no = {}, keys = Object.keys(APPS) } = {}) => {
+  const of = k => me.accounts.filter(a => a.app === k && a.id !== skip && (a.ok || on?.includes(a.id)) && (!only || only.includes(a.id) || no[k])), press = a => on ? `aria-pressed="${on.includes(a.id)}"` : '', off = busy ? 'disabled' : '';
+  const l = keys.filter(k => of(k).length || me.ready[k] && !only), one = l.length === 1 && of(l[0]).length > 1, k = one ? l[0] : l.includes(into) && of(into).length > 1 ? into : '';
+  if (k) return `${one ? '' : '<button class="lk up" id="up">‹ All apps</button>'}<div class="hd2">${ap(k)}<h3>${APPS[k]}</h3></div><div class="pl">${only || !me.ready[k] ? '' : `<a class="plus" href="/connect/${k}">+ Connect another</a>`}${of(k).map(a => `<button data-${kind}="${a.id}" id="${kind}-${a.id}" ${press(a)} ${off}>${esc(a.name)}</button>`).join('')}</div>`;
+  return `<div class="grid">${l.map(k => { const m = of(k), n = m.filter(a => on?.includes(a.id)).length, t = s => `${ap(k)}<span>${APPS[k]}<small>${s}</small></span>`;
+    return !m.length ? `<a href="/connect/${k}">${t('Connect')}</a>` : no[k] ? `<button class="no" disabled>${t(no[k])}</button>` : m.length === 1 ? `<button data-${kind}="${m[0].id}" id="${kind}-${m[0].id}" ${press(m[0])} ${off}>${t(esc(m[0].name))}</button>` : `<button data-into="${k}" id="into-${k}" ${on ? `aria-pressed="${n > 0}"` : ''}>${t(n ? `${n} picked` : lots(m.length))}</button>`; }).join('')}</div>`;
+};
+const pick = (kind, on, o) => (wide() ? byApp : grid)(kind, on, o);
+const pickMore = (...a) => { const h = pick(...a); return h + (h.includes('class="pl"') ? '' : '<button class="lk" id="more">Connect another account</button>'); }; // inside one app, it has its own button
 const later = () => { const l = [...Object.keys(APPS).filter(k => !me.ready[k]), ...Object.keys(NEXT)]; return l.length ? `<div class="later s mut">Coming soon ${l.map(k => `<span title="${APPS[k] ?? NEXT[k]}">${ap(k, 'm')}</span>`).join('')}</div>` : ''; };
 const safe = '<p class="s mut safe">You sign in on each app’s own page, so we never see your password.</p>';
-const path = () => `<div class="path" aria-hidden="true">${ap(acc(make.src)?.app ?? 'ig')}<span>→</span>${make.dests.map(i => ap(acc(i).app)).join('') || '<span class="mut">Tap the apps below</span>'}</div>`;
+const path = () => `<div class="path" aria-hidden="true">${ap(acc(make.src)?.app ?? 'ig')}${wide() ? `<span>${esc(acc(make.src)?.name ?? '')}</span>` : ''}<span>→</span>${make.dests.map(i => ap(acc(i).app)).join('') || '<span class="mut">Tap the apps below</span>'}</div>`;
 const end = (id, t, ok) => `<div class="end"><button class="btn" id="${id}" ${ok && !busy ? '' : 'disabled'}>${busy ? 'One moment' : t}</button></div>`;
 const VIS = { public: 'Everyone', unlisted: 'Anyone with the link', private: 'Only me' };
 // YouTube has to let people choose this. It's set once for each channel, so nobody is asked every time.
@@ -118,12 +130,12 @@ const alone = () => me.auto ?? [];
 const itself = l => l.map(acc).filter(a => alone().includes(a.app)).map(a => `${a.name} on ${APPS[a.app]}`);
 const asks = l => (itself(l).length ? `<p class="s mut seen">New posts will go to ${esc(and(itself(l)))} by themselves. Pause any time.</p>` : '') + need(l.filter(i => !alone().includes(acc(i).app)));
 const need = l => { const a = ['tt', 'yt', 'li', 'pi'].filter(k => l.some(i => acc(i).app === k)).map(k => APPS[k]); return a.length ? `<p class="s mut seen">${and(a)} ${a.length > 1 ? 'need' : 'needs'} your OK on each post. We’ll get it ready, then you tap to post.</p>` : ''; };
-const choose = () => `${grid('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? `A few a day. Skips what’s already there${make.dests.some(i => acc(i).app === 'li') ? ', except on LinkedIn' : ''}` : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${boardless(make.dests).map(board).join('')}${seen(make.dests)}${asks(make.dests)}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Instagram won’t share Reels that use its songs. Videos with your own sound are good to go.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length && !boardless(make.dests).length)}`;
+const choose = () => `${(sheet === 'flow' ? pickMore : pick)('dst', make.dests, { skip: make.src })}${make.dests.length ? `<div class="opt"><div><b>Send my old posts too</b><div class="s mut">${make.old ? `A few a day. Skips what’s already there${make.dests.some(i => acc(i).app === 'li') ? ', except on LinkedIn' : ''}` : 'Off. Only new posts go out'}</div></div>${sw('old', make.old, 'Send my old posts too')}</div>${make.old ? `<div class="opt"><label for="pd"><b>How many a day</b></label><select id="pd">${[1, 2, 3, 4, 5].map(d => `<option ${d === make.perDay ? 'selected' : ''}>${d}</option>`).join('')}</select></div>` : ''}${boardless(make.dests).map(board).join('')}${seen(make.dests)}${asks(make.dests)}${acc(make.src)?.app === 'ig' ? '<p class="s mut" style="margin-top:6px">Instagram won’t share Reels that use its songs. Videos with your own sound are good to go.</p>' : ''}` : ''}${end('go', isTT(make.dests).length ? 'Next' : make.id ? 'Save' : 'Turn it on', make.dests.length && !boardless(make.dests).length)}`;
 function setup() {
   tidyMake();
   return `<div class="first">${make.src
     ? `${path()}<h1>Where should <em>it go?</em></h1><p class="mut lead">Tap every app you want your posts on.</p>${choose()}<button class="lk" id="to1">Pick a different first app</button>`
-    : `<h1>Where do you <em>post first?</em></h1><p class="mut lead">Tap one. Keep posting there like you always do.</p>${grid('src', null, { keys: starts() })}${me.starts.length < 3 ? '<p class="s mut" style="margin-top:18px">More apps to start from are coming.</p>' : ''}${safe}<button class="lk" id="skip">Skip for now</button>`}</div>`;
+    : `<h1>Where do you <em>post first?</em></h1><p class="mut lead">Tap one. Keep posting there like you always do.</p>${pick('src', null, { keys: starts() })}${me.starts.length < 3 ? '<p class="s mut" style="margin-top:18px">More apps to start from are coming.</p>' : ''}${safe}<button class="lk" id="skip">Skip for now</button>`}</div>`;
 }
 
 // Everything you add or change opens over the page you're on.
@@ -134,15 +146,15 @@ const SHEETS = {
     const file = `<input type="file" id="vf" aria-label="${me.store ? 'Choose a video or photos' : 'Choose a video'}" accept="${me.store ? 'video/*,image/*' : 'video/*'}" ${me.store ? 'multiple' : ''} ${busy ? 'disabled' : ''}>`;
     if (!shots.length) return ['New post', `<div class="drop"><b>${me.store ? 'Choose a video or photos' : 'Choose a video'}</b><small>${me.store ? 'One video up to 95 MB, or up to 20 photos' : 'Up to 95 MB'}</small>${file}</div>`];
     return ['New post', `<div class="shot ${shots.length > 1 ? 'lots' : ''}"><div class="pics" id="media"></div><label class="swap">Change${file}</label><textarea id="cap" maxlength="5000" aria-label="Caption" placeholder="Write a caption" ${busy ? 'disabled' : ''}>${esc(add.caption)}</textarea></div>
-<h3 class="field">Send it to</h3>${grid('to', to, { only: d, no: pics && all.some(a => a.app === 'yt') ? { yt: 'only takes videos' } : {} })}${boardless(to).map(board).join('')}${seen(to)}${isTT(to).length ? end('tonext', 'Next', !boardless(to).length) : end('post', 'Post it', to.length && !boardless(to).length)}`];
+<h3 class="field">Send it to</h3>${pick('to', to, { only: d, no: pics && all.some(a => a.app === 'yt') ? { yt: 'only takes videos' } : {} })}${boardless(to).map(board).join('')}${seen(to)}${isTT(to).length ? end('tonext', 'Next', !boardless(to).length) : end('post', 'Post it', to.length && !boardless(to).length)}`];
   },
   tikpost: () => { const kind = shots[0]?.type.startsWith('image/') ? 'photos' : 'video'; return ['Your TikTok settings', `<p class="mut">TikTok asks you to pick these yourself.</p>${tiktoks(add, add.to, kind)}${ttEnd(add.to, 'post', 'Post it', tiktoksOk(add, add.to, kind))}<button class="lk" id="topost">Back</button>`]; },
-  src: () => ['I post first on', `${grid('src', null, { keys: starts() })}${later()}`],
+  src: () => ['I post first on', `${pickMore('src', null, { keys: starts() })}${later()}`],
   flow: () => { tidyMake(); return [make.id ? 'Send my posts to' : 'Send it to', `${path()}${choose()}${make.id ? `<button class="lk bad" id="drop">${sure === 'drop' ? 'Tap again to delete' : 'Delete this workflow'}</button>` : ''}`]; },
   look: () => { const s = seeing; if (!s) return null;
     return ['Post to TikTok', s.media ? `<div class="shot ${s.media.length > 1 ? 'lots' : ''}"><div class="pics" id="media"></div><textarea id="words" maxlength="${s.kind === 'photos' ? 4000 : 2200}" aria-label="Caption" placeholder="Write a caption" ${busy ? 'disabled' : ''}>${esc(s.caption)}</textarea></div>${tiktoks(s, [s.account], s.kind)}${ttEnd([s.account], 'lookgo', 'Post it', tiktoksOk(s, [s.account], s.kind))}` : `<p class="mut">${esc(s.bad ?? 'Getting your post')}</p>${s.bad ? end('lookagain', 'Try again', true) : ''}`]; },
   tikflow: () => ['Your TikTok settings', `<p class="mut">TikTok asks you to pick these yourself. You can change them on any post.</p>${tiktoks(make, make.dests)}${ttEnd(make.dests, 'on', make.id ? 'Save' : 'Turn it on', make.src && make.dests.length && tiktoksOk(make, make.dests))}${setting() ? '' : '<button class="lk" id="toflow">Back</button>'}`],
-  add: () => ['Add an account', `<p class="mut">You sign in on the app’s own page. We never see your password.</p>${grid('add', null, { again: true })}${later()}`],
+  add: () => ['Add an account', `<p class="mut">You sign in on the app’s own page. We never see your password.</p>${grid('add', null, { again: true })}${sheet.includes(':') ? '<button class="lk" id="less">Back</button>' : later()}`],
   acc: () => { const a = acc(sheet.slice(4)); return a ? [APPS[a.app], `<p class="mut">${esc(a.name)}</p>${a.ok ? a.again ? '<p style="margin-top:8px">LinkedIn wants a fresh sign-in every two months. It’s that time.</p>' : '' : '<p class="bad" style="margin-top:8px">Needs connecting again.</p>'}${a.app === 'yt' ? vis(a) : a.app === 'pi' && a.ok ? board(a) : ''}${me.ready[a.app] ? `<a class="btn wide" href="/connect/${a.app}" ${a.again ? 'data-again' : ''}>${!a.again ? `Add another ${APPS[a.app]}` : 'Connect again'}</a>` : ''}<button class="btn alt wide" id="rm" style="margin-bottom:18px" ${busy ? 'disabled' : ''}>${sure === 'rm' ? 'Tap again to remove' : 'Remove this one'}</button>`] : null; },
   plan: () => { const p = me.plan; if (!p) return null; const free = p.id === 'free', now = p.next ? me.plans[p.next] : null;
     return ['Your plan', `<b>${p.name}</b>${free ? '' : `<div class="now"><strong>$${p.price}</strong><span class="mut">a month</span></div>`}<p class="mut">${reach(me.plans[free ? 'agency' : p.id])}. ${free ? 'You won’t be charged.' : me.late ? 'Your last payment didn’t go through.' : p.ends ? `Ends ${day(p.to)}.` : now ? `Changes to ${now.name}, $${now.price}, on ${day(p.to)}.` : `Next payment ${day(p.to)}.`}</p>${end(me.late ? 'card' : p.ends ? 'keep' : 'swap', me.late ? 'Update my card' : p.ends ? 'Keep my plan' : 'Switch plan', true)}${free ? '' : `${me.late ? '' : '<button class="lk" id="card">Change card or see receipts</button>'}${p.ends ? '' : '<button class="lk" id="quit">Cancel plan</button>'}`}`]; },
@@ -153,12 +165,18 @@ const SHEETS = {
     return [`Another ${APPS[k]}?`, `<div class="duo">${ap(k)}<b>+</b>${ap(k)}</div><p class="mut">Your plan has ${p.per === 1 ? 'one account' : p.per + ' accounts'} on each app. For $${to.price} a month you get ${to.per > 99 ? 'unlimited accounts' : `up to ${to.per} on each`}.</p>${end('swap', 'See plans', true)}<button class="lk" id="shut2">Not now</button>`]; },
   you: () => ['You', `<p class="mut">${esc(me.email)}</p>${meter()}<div class="menu">${me.pay && me.plan ? `<button class="line" id="plan"><b class="g">Your plan</b><span class="mut">${me.plan.id === 'free' ? 'Free' : `$${me.plan.price} a month`}</span><span class="chev" aria-hidden="true">›</span></button>` : ''}<a class="line" href="mailto:hello@acrosspost.com"><b class="g">Get help</b></a><a class="line" href="${link('/terms')}"><b class="g">Terms</b></a><a class="line" href="${link('/privacy')}"><b class="g">Privacy</b></a><button class="line" id="out"><b class="g">Sign out</b></button><button class="line bad" id="wipe"><b>${sure === 'wipe' ? me.plan?.price && me.plan.id !== 'free' ? 'Tap again to delete everything and end your plan' : 'Tap again to delete everything' : 'Delete my account and data'}</b></button></div>`],
 };
-function open(name) { if (!sheet) { sure = ''; $('#toast').hidden = true; } sheet = name; draw(); $('#sheet').scrollTop = 0; }
+function open(name) { into = ''; if (!sheet) { sure = ''; $('#toast').hidden = true; } sheet = name; draw(); $('#sheet').scrollTop = 0; }
 function shut() { if (busy) return; sheet = ''; seeing = null; sure = ''; if (me && !setting()) make = null; $('#dlg').close(); document.body.append($('#toast')); draw(); watch(); }
 $('#dlg').addEventListener('close', () => { if (sheet && !busy) shut(); });
 $('#dlg').addEventListener('cancel', e => { e.preventDefault(); shut(); });
 
 const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'sending'].includes(j.state)).length; return `<div class="used"><div class="bar-row s"><b>${many(me.used, 'post')} this month</b><span class="mut">${line ? many(line, 'post') + ' sending' : ''}</span></div></div>`; };
+// What belongs to one workflow: posts from its account, on the apps it sends to.
+let at = ''; const inside = (f, j) => j.src === f.src && f.dests.includes(j.account), needy = j => ['ready', 'check', 'file', 'failed'].includes(j.state), waitsIn = f => me.jobs.filter(j => inside(f, j) && needy(j)), goes = f => f.dests.map(acc).filter(Boolean);
+let old = {}; const askOld = f => { if (TRY || old[f.id]?.at > Date.now() - 6e4) return; old[f.id] = { l: [], ...old[f.id], at: Date.now() }; call('flows/' + f.id).then(d => { old[f.id].l = d.jobs; if (page === 'flow' && at === f.id) draw(); }, () => {}); };
+const groups = (f, all) => { const l = [...me.jobs, ...(all ? (old[f.id]?.l ?? []).filter(x => !me.jobs.some(j => j.id === x.id)) : [])].filter(j => inside(f, j) && !needy(j)); return [...new Set(l.map(j => j.video))].map(v => l.filter(j => j.video === v)); };
+const trail = f => `${ap(acc(f.src)?.app ?? 'ig')}<span aria-hidden="true">→</span>${goes(f).map(a => ap(a.app)).join('')}`, named = f => `${acc(f.src)?.name ?? 'Instagram'} to ${and(goes(f).map(label))}`;
+const lately = l => { const t = Math.max(0, ...l.flat().map(j => j.done ?? 0)); return l.flat().some(j => ['queued', 'getting', 'sending'].includes(j.state)) ? 'Sending a new post' : t ? `Last post ${when(t).replace('Just', 'just')}` : 'Waiting for your next post'; };
 const PAGES = {
   home() {
     if (!me.flows.length && !me.jobs.length) return `<h1>Let’s get you <em>set up</em></h1><p class="mut lead">Two quick questions, then we take it from there.</p><button class="btn go" style="margin-top:26px" id="resume">Start</button>`;
@@ -169,12 +187,21 @@ const PAGES = {
     return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts show up here by themselves.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>
 ${me.late ? `<div class="late"><p><b>Your last payment didn’t go through.</b><br>Update your card to keep posting.</p><button class="btn sm" id="card" ${busy ? 'disabled' : ''}>Update my card</button></div>` : ''}${on.length ? '' : '<a class="btn go" style="margin-top:22px" href="#workflows">Go to workflows</a>'}
 ${n ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
-<h2 class="sec">Posts</h2>${posts.map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}${meter()}`;
+<h2 class="sec">Posts</h2>${posts.slice(0, 90).map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}${meter()}`;
   },
-  workflows() {
-    return `<h1>Your <em>workflows</em></h1><div style="margin-top:24px">${me.flows.map(f => {
-      const s = acc(f.src), to = f.dests.map(acc).filter(Boolean), n = `${s ? label(s) : 'Instagram'} to ${and(to.map(label))}`;
-      return `<div class="flow ${f.active ? '' : 'off'}"><button data-flow="${f.id}" aria-label="Change ${esc(n)}"><span class="row">${ap(s?.app ?? 'ig')}<span aria-hidden="true">→</span>${to.map(a => ap(a.app)).join('')}</span><span class="s mut">${!f.active ? 'Paused' : f.old && (f.reading || f.left) ? `New posts, plus ${many(f.perDay, 'old one')} a day` : 'New posts'}</span></button>${sw('w-' + f.id, f.active, n)}</div>`; }).join('')}<button class="plus" id="mk">+ New workflow</button></div>`;
+  workflows() { // one card for each workflow, so they never blur together
+    return `<h1>Your <em>workflows</em></h1><div class="wks"><button class="plus" id="mk">+ New workflow</button>${me.flows.map(f => {
+      const s = acc(f.src), l = groups(f), need = waitsIn(f).length, seen = l.filter(g => web(g[0].thumb)).slice(0, 4);
+      return `<div class="wk ${f.active ? '' : 'off'}"><a href="#flow-${f.id}" aria-label="Open ${esc(named(f))}"><span class="row">${trail(f)}</span><b class="nm">${esc(s?.name ?? 'Instagram')}</b><span class="mut">to ${esc(and([...new Set(goes(f).map(x => APPS[x.app]))]))}</span>
+<span class="last">${seen.length ? `<span class="pics">${seen.map(g => `<img src="${web(g[0].thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}</span>` : ''}<span class="s ${need ? 'hot' : 'mut'}">${!f.active ? 'Paused' : need ? `${many(need, 'post')} ${need === 1 ? 'needs' : 'need'} you` : lately(l)}</span></span></a>${sw('w-' + f.id, f.active, named(f))}</div>`; }).join('')}</div>`;
+  },
+  flow() { // one workflow, with only its own posts
+    const f = me.flows.find(f => f.id === at); if (!f) return PAGES.workflows();
+    const s = acc(f.src), need = waitsIn(f).filter(j => same(j)[0] === j), l = (askOld(f), groups(f, true));
+    return `<a class="lk back" href="#workflows">‹ All workflows</a><div class="wk-top"><div><span class="row big">${trail(f)}</span><h1>${esc(s?.name ?? 'Instagram')}</h1><p class="mut lead">${f.active ? `New posts go to ${esc(and(goes(f).map(label)))}.` : 'Paused. Nothing goes out until you turn it back on.'}</p></div>${sw('w-' + f.id, f.active, named(f))}</div>
+<button class="btn alt sm" data-flow="${f.id}">Change this workflow</button>
+${need.length ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
+<h2 class="sec">Posts</h2>${l.map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}`;
   },
   accounts() {
     return `<h1>Your <em>accounts</em></h1>${Object.keys(APPS).map(k => { // one card for each app, with all its accounts inside
@@ -230,7 +257,7 @@ let hail = '', yay; const cheer = async k => { yay ??= await import('./yay.js').
 function draw() {
   const focus = document.activeElement?.id, first = me && setting(), dlg = $('#dlg');
   $('#tabs').hidden = $('#hd').hidden = !me || first || !!hail; $('#you').textContent = me ? me.email[0].toUpperCase() : '';
-  for (const a of $('#tabs').children) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  for (const a of $('#tabs').children) a.hash === '#' + (page === 'flow' ? 'workflows' : page) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (me && hail) { if ($('.yay')?.dataset.k !== hail) $('#view').innerHTML = yay.page(hail, me.plans[hail].price, '<div class="end"><button class="btn" id="letsgo">Let’s go</button></div>'); }
   else $('#view').innerHTML = me === null ? '<p class="mut">Can’t reach Acrosspost. Trying again…</p>' : first ? setup() : me ? PAGES[page]()
     : hello();
@@ -246,7 +273,7 @@ async function doing(name, fn) { busy = name; draw(); try { await fn(); } catch 
 const twice = (k, fn) => { if (sure === k) { sure = ''; return fn(); } sure = k; draw(); setTimeout(() => { if (sure === k) { sure = ''; draw(); } }, 4000); };
 const said = r => toast(r.state === 'done' ? 'Posted' : r.note ?? 'On its way');
 
-const turn = to => { page = PAGES[to] ? to : 'home'; if (busy) return; hail = ''; make = null; sheet = ''; draw(); scrollTo(0, 0); }, top = () => { draw(); scrollTo(0, 0); };
+const turn = to => { at = to.startsWith('flow-') ? to.slice(5) : ''; page = at ? 'flow' : PAGES[to] && to !== 'flow' ? to : 'home'; if (busy) return; hail = ''; make = null; sheet = ''; draw(); scrollTo(0, 0); }, top = () => { draw(); scrollTo(0, 0); };
 // After an account is connected, pick up right where the person was.
 function joined(b, i) {
   if (!b || !me) return; if (b.make) { make = b.make; tidyMake(); }
@@ -268,7 +295,7 @@ async function look(id, kept) {
 const blankPost = () => ({ to: [], caption: '', opts: {} });
 async function save() { // turns a workflow on, or keeps the changes to one
   const { id, ...f } = make, first = setting(); let ok;
-  await doing('x', async () => { await call(id ? 'flows/' + id : 'flows', id ? 'PATCH' : 'POST', { ...f, auto: alone() }); ok = 1; sheet = ''; make = null; page = first ? 'home' : 'workflows'; skipped = true; if (!TRY) mem.set('skip', '1'); });
+  await doing('x', async () => { await call(id ? 'flows/' + id : 'flows', id ? 'PATCH' : 'POST', { ...f, auto: alone() }); ok = 1; sheet = ''; make = null; page = first ? 'home' : id && at ? 'flow' : 'workflows'; skipped = true; if (!TRY) mem.set('skip', '1'); });
   if (ok) { if (first) scrollTo(0, 0); if (id || !needs()) toast(id ? 'Saved' : 'It’s on'); }
 }
 document.addEventListener('click', e => {
@@ -277,7 +304,7 @@ document.addEventListener('click', e => {
   if (to[0] === '#') { e.preventDefault(); try { history.pushState(null, '', to); } catch {} return turn(to.slice(1)); }
   if (to.startsWith('/connect/') && me) {
     if (me.pay && full(to.slice(9)) && !('again' in a.dataset)) { e.preventDefault(); return open('more:' + to.slice(9)); }
-    const b = { look: seeing && { id: seeing.id, caption: seeing.caption, opts: seeing.opts }, at: setting() ? 'setup' : sheet.split(':')[0], make: make && { ...make }, app: to.slice(9), had: me.accounts.filter(x => x.ok && !tk[x.id]?.again).map(x => x.id) };
+    const b = { look: seeing && { id: seeing.id, caption: seeing.caption, opts: seeing.opts }, at: setting() ? 'setup' : sheet.startsWith('add:') ? sheet.slice(4) : sheet.split(':')[0], make: make && { ...make }, app: to.slice(9), had: me.accounts.filter(x => x.ok && !tk[x.id]?.again).map(x => x.id) };
     if (!TRY) { keepFor.set(b); if (!shots.length || !['post', 'tikpost'].includes(b.at)) return; e.preventDefault(); return void draft.set({ add, files: shots }).finally(() => { location.href = to; }); }
     e.preventDefault(); if (busy) return; a.classList.add('wait'); busy = 'join'; return void TRY('connect/' + b.app, 'POST').then(async i => { busy = ''; await load(); if (!['src', 'flow', 'post'].includes(b.at)) sheet = ''; joined(b, i); draw(); });
   }
@@ -304,10 +331,14 @@ document.addEventListener('click', e => {
   else if (i === 'keep' || i === 'quitgo') doing('pay', async () => { await call(i === 'keep' ? 'plan/keep' : 'plan/stop', 'POST'); sheet = 'plan'; toast(i === 'keep' ? 'You’re keeping your plan' : 'Canceled. You won’t be charged again'); });
   else if (i === 'card') doing('pay', () => pays('plan/card'));
   else if (i === 'mk') { make = fresh(); open('src'); }
+  else if (d.into) { into = d.into; if (sheet) { draw(); $('#sheet').scrollTop = 0; } else top(); }
+  else if (i === 'up') { into = ''; sheet ? draw() : top(); }
+  else if (i === 'more') open('add:' + sheet);
+  else if (i === 'less') open(sheet.slice(4));
   else if (i === 'ac') open('add');
   else if (d.acc) open('acc:' + d.acc);
   else if (d.flow) { const f = me.flows.find(x => x.id === d.flow), o = {}; for (const [k, v] of Object.entries(f.opts ?? {})) if (v) o[k] = { ...v, promo: !!(v.promo || v.brand || v.branded) }; make = { id: f.id, src: f.src, dests: [...f.dests], old: f.old, perDay: f.perDay, opts: o }; open('flow'); }
-  else if (d.src) { make.src = d.src; make.dests = make.dests.filter(x => x !== d.src); sheet ? open('flow') : top(); }
+  else if (d.src) { into = ''; make.src = d.src; make.dests = make.dests.filter(x => x !== d.src); sheet ? open('flow') : top(); }
   else if (d.dst) { make.dests = flip(make.dests, d.dst); draw(); }
   else if (d.to) { add.to = flip(add.to, d.to); draw(); }
   else if (i === 'old') { make.old = !make.old; draw(); }
@@ -380,7 +411,7 @@ addEventListener('hashchange', () => { note(); turn(location.hash.slice(1)); });
 addEventListener('popstate', () => turn(location.hash.slice(1)));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !busy && !make && !sheet) load().then(fresher); });
 // New posts show up by themselves while Home is open.
-const quiet = () => !TRY && !!me && !document.hidden && page === 'home' && !busy && !sheet && !sure && me.flows.some(f => f.active);
+const quiet = () => !TRY && !!me && !document.hidden && live() && !busy && !sheet && !sure && me.flows.some(f => f.active);
 async function fresher() { if (quiet() && navigator.onLine) await call('check', 'POST').then(() => quiet() && load(true)).catch(() => {}); }
 setInterval(fresher, 15e3);
 // A page left open picks up our latest fixes by itself, but never in the middle of something.
@@ -390,7 +421,7 @@ let built; async function newest() {
   if (t !== (built ??= t) && !busy && !sheet && !make && !sure && !hail && !shots.length && !(me === false && (way || mailTo))) location.reload();
 }
 void newest(); setInterval(newest, 3e5); document.addEventListener('visibilitychange', newest);
-note(); if (PAGES[location.hash.slice(1)]) page = location.hash.slice(1);
+note(); { const h = location.hash.slice(1); if (h.startsWith('flow-')) { at = h.slice(5); page = 'flow'; } else if (PAGES[h] && h !== 'flow') page = h; }
 const was = TRY ? null : keepFor.get(), back = !TRY && location.hash === '#paid'; await load();
 if (back && me) { // Stripe can take a few seconds to tell us
   try { history.replaceState(null, '', '#home'); } catch {} busy = 'pay'; draw();
