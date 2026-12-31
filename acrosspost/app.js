@@ -276,7 +276,7 @@ const said = r => toast(r.state === 'done' ? 'Posted' : r.note ?? 'On its way');
 const turn = to => { at = to.startsWith('flow-') ? to.slice(5) : ''; page = at ? 'flow' : PAGES[to] && to !== 'flow' ? to : 'home'; if (busy) return; hail = ''; make = null; sheet = ''; draw(); scrollTo(0, 0); }, top = () => { draw(); scrollTo(0, 0); };
 // After an account is connected, pick up right where the person was.
 function joined(b, i) {
-  if (!b || !me) return; if (b.make) { make = b.make; tidyMake(); }
+  if (!b || !me) return; into = ''; if (b.make) { make = b.make; tidyMake(); }
   if (i && make && (b.at === 'src' || b.at === 'setup' && !make.src)) { if (me.starts.includes(acc(i).app)) make.src = i; } else if (i && make && !make.dests.includes(i) && i !== make.src) make.dests.push(i);
   if (b.at === 'look') { page = 'home'; void look(b.look.id, b.look); } else if (b.at === 'src' || b.at === 'flow') { page = 'workflows'; sheet = make?.src ? 'flow' : 'src'; } else if (b.at === 'tikflow') { page = 'workflows'; sheet = make && isTT(make.dests).length ? 'tikflow' : 'src'; make ??= fresh(); } else if (b.at === 'post' || b.at === 'tikpost') { page = 'home'; add ??= blankPost(); add.to = add.to.filter(x => acc(x)?.ok); if (i && b.at === 'tikpost' && !add.to.includes(i)) add.to.push(i); sheet = b.at === 'tikpost' && shots.length && isTT(add.to).length ? 'tikpost' : 'post'; } else if (b.at !== 'setup') page = 'accounts';
   if (i && b.at !== 'setup') toast(TRY ? 'Connected as a sample' : 'Connected');
