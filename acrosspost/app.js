@@ -167,7 +167,7 @@ const SHEETS = {
 };
 function open(name) { into = ''; if (!sheet) { sure = ''; $('#toast').hidden = true; } sheet = name; draw(); $('#sheet').scrollTop = 0; }
 function shut() { if (busy) return; sheet = ''; seeing = null; sure = ''; if (me && !setting()) make = null; $('#dlg').close(); document.body.append($('#toast')); draw(); watch(); }
-$('#dlg').addEventListener('close', () => { if (sheet && !busy) shut(); });
+$('#dlg').addEventListener('close', () => { if (sheet && !busy && !$('#dlg').open) shut(); });
 $('#dlg').addEventListener('cancel', e => { e.preventDefault(); shut(); });
 
 const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'sending'].includes(j.state)).length; return `<div class="used"><div class="bar-row s"><b>${many(me.used, 'post')} this month</b><span class="mut">${line ? many(line, 'post') + ' sending' : ''}</span></div></div>`; };
