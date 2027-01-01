@@ -4,6 +4,7 @@
   const NAMES = { yt: 'Your channel', fb: 'Your Page', gd: 'Your Drive', db: 'Your Dropbox' };
   const BOARDS = ['Good finds', 'Home', 'Travel'].map((name, n) => ({ id: 'b' + n, name }));
   const POSTS = [['all the things you need as a content creator', 1], ['NYC bottomless brunch for $39.95', 2], ['4 things to do before 2027 to get your money together', 3], ['hotel room tour in Cancun', 7], ['$135 coffee table, honest review', 6], ['5 travel purchases that are worth the money', 8], ['things I did to save $80K+ in 2 years', 4], ['2 pm in Cancun', 5]];
+  const MORE = [['5 tech items I wish I bought sooner', 2], ['getting that security deposit back', 8], ['5 underrated things to check for when choosing your next apartment', 6], ['how to make a really good iced coffee', 12], ['when the NJ Transit conductor hasn’t checked tickets yet', 21], ['things I regret buying in my new apartment', 18], ['why so many ancient Egyptian statues have no noses', 14], ['my best healthy fast food hack', 5], ['mounting a TV for the first time', 17], ['4 apartment hacks that will save you time & money', 23], ['fried oreos whenever I’m craving dessert', 22], ['mukbang in my car when it’s raining', 15], ['3 things to do before moving into your new apartment', 25], ['a day at the beach', 7], ['my new kitchen', 11], ['things I didn’t splurge on in my apartment', 20]];
   const blank = () => ({ email: '', used: 0, store: true, starts: KEYS, ready: Object.fromEntries(KEYS.map(k => [k, 1])), accounts: [], flows: [], jobs: [] });
   let S, n = 0;
   try { S = JSON.parse(sessionStorage.getItem('try')); } catch {}
@@ -16,7 +17,7 @@
     connect(m, app) { if (app === 'login') { S.email = 'you@example.com'; return ''; } const i = id(), c = S.accounts.filter(a => a.app === app).length; S.accounts.push({ id: i, app, name: (NAMES[app] ?? '@yourname') + (c ? ' ' + (c + 1) : ''), ok: 1, ...(app === 'pi' ? { board: 'Good finds' } : {}) }); return i; },
     accounts(m, i, act, d, which) { if (act === 'boards') return BOARDS;
       if (act === 'posts') { const app = S.accounts.find(a => a.id === i).app, l = S.mine ??= {};
-        l[i] ??= POSTS.map(([text, p], k) => ({ id: 'p' + p, text, pic: `try/${p}.jpg`, link: 'sample', at: Date.now() - (k + 1) * D, ours: app === 'fb' && k < 4 }));
+        l[i] ??= [...POSTS.map(([t, p]) => [t, 'p' + p, `try/${p}.jpg`]), ...MORE.map(([t, p]) => [t, 'm' + p, `covers/${p}.jpg`])].map(([text, id, pic], k) => ({ id, text, pic, link: 'sample', at: Date.now() - (k + 1) * D, ours: app === 'fb' && k < 4 }));
         if (m === 'PATCH') l[i].find(x => x.id === which).text = d.text; if (m === 'DELETE') l[i] = l[i].filter(x => x.id !== which); return m === 'GET' ? l[i] : {}; }
       if (act === 'tiktok') return { name: 'Your name', user: 'yourname', see: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'], comment: true, duet: true, stitch: true, seconds: 600 };
       if (m === 'PATCH') { const a = S.accounts.find(a => a.id === i); if (d.board) a.board = BOARDS.find(b => b.id === d.board).name; else a.vis = d.vis; return; }
