@@ -143,8 +143,8 @@ const choose = () => `${(sheet === 'flow' ? pickMore : pick)('dst', make.dests, 
 function setup() {
   tidyMake();
   return `<div class="first">${make.src
-    ? `${nth(2)}${path()}<h1>Where should <em>it go?</em></h1><p class="mut lead">Tap every app you want your posts on.</p>${choose()}<button class="lk" id="to1">Pick a different first app</button><button class="lk" id="skip">I’ll do this later</button>`
-    : `${nth(1)}<h1>Where do you <em>post first?</em></h1><p class="mut lead">Tap one. Keep posting there like you always do.</p>${pick('src', null, { keys: starts() })}${me.starts.length < 3 ? '<p class="s mut" style="margin-top:18px">More apps to start from are coming.</p>' : ''}${safe}<button class="lk" id="skip">I’ll do this later</button>`}</div>`;
+    ? `${nth(2)}${path()}<h1>Where should <em>it go?</em></h1><p class="mut lead">Tap every app you want your posts on.</p>${choose()}<button class="lk" id="to1">Pick a different first app</button><button class="lk" id="skip">Skip for now</button>`
+    : `${nth(1)}<h1>Where do you <em>post first?</em></h1><p class="mut lead">Tap one. Keep posting there like you always do.</p>${pick('src', null, { keys: starts() })}${me.starts.length < 3 ? '<p class="s mut" style="margin-top:18px">More apps to start from are coming.</p>' : ''}${safe}<button class="lk" id="skip">Skip for now</button>`}</div>`;
 }
 
 // The walkthrough. It opens by itself once, right after someone is set up, and from "How it works" after that.
