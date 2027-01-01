@@ -143,9 +143,21 @@ const choose = () => `${(sheet === 'flow' ? pickMore : pick)('dst', make.dests, 
 function setup() {
   tidyMake();
   return `<div class="first">${make.src
-    ? `${path()}<h1>Where should <em>it go?</em></h1><p class="mut lead">Tap every app you want your posts on.</p>${choose()}<button class="lk" id="to1">Pick a different first app</button>`
-    : `<h1>Where do you <em>post first?</em></h1><p class="mut lead">Tap one. Keep posting there like you always do.</p>${pick('src', null, { keys: starts() })}${me.starts.length < 3 ? '<p class="s mut" style="margin-top:18px">More apps to start from are coming.</p>' : ''}${safe}<button class="lk" id="skip">Skip for now</button>`}</div>`;
+    ? `${nth(2)}${path()}<h1>Where should <em>it go?</em></h1><p class="mut lead">Tap every app you want your posts on.</p>${choose()}<button class="lk" id="to1">Pick a different first app</button><button class="lk" id="skip">I’ll do this later</button>`
+    : `${nth(1)}<h1>Where do you <em>post first?</em></h1><p class="mut lead">Tap one. Keep posting there like you always do.</p>${pick('src', null, { keys: starts() })}${me.starts.length < 3 ? '<p class="s mut" style="margin-top:18px">More apps to start from are coming.</p>' : ''}${safe}<button class="lk" id="skip">I’ll do this later</button>`}</div>`;
 }
+
+// The walkthrough. It opens by itself once, right after someone is set up, and from "How it works" after that.
+let tour = null, tourJs, toured = !TRY && mem.get('tour');
+const guide = async () => { tourJs ??= await import('./tour.js').catch(() => null); if (!tourJs) return; tour = 0; toured = 1; if (!TRY) mem.set('tour', '1'); page = 'home'; sheet = ''; $('#toast').hidden = true; draw(); scrollTo(0, 0); };
+const tourFor = () => { const f = me.flows.find(f => f.active) ?? me.flows[0], d = f ? [...new Set(goes(f).map(a => a.app))] : [], dests = d.length ? d : ['fb', 'yt', 'tt'], src = acc(f?.src)?.app ?? 'ig', tap = dests.filter(k => ['tt', 'yt', 'li', 'pi'].includes(k) && !alone().includes(k));
+  return { ap, src, dests, names: APPS, from: APPS[src], to: d.length ? and(dests.map(k => APPS[k])) : 'every app you pick', taps: d.length ? and(tap.map(k => APPS[k])) : '' }; };
+const nobodyYet = () => !me.late && !!me.flows.some(f => f.active) && !me.jobs.length; // set up, and nothing has been posted yet
+const begin = () => { const t = tourFor(), f = me.flows.find(f => f.active), name = a => esc(a?.name ?? '');
+  return `<h1>Go create. <em>We’re on it.</em></h1><p class="mut lead">You’re all set. Here’s where things stand.</p>
+<ol class="steps"><li class="yes"><i></i><div><b>${t.from} is connected</b><span class="mut">${name(acc(f.src))}</span></div></li><li class="yes"><i></i><div><b>Your workflow is on</b><span class="mut">New posts go to ${esc(t.to)}${f.old ? ', and your old ones too' : ''}</span></div></li><li class="now2"><i>3</i><div><b>Post something on ${t.from}</b><span class="mut">Like you always do. It’ll show up here by itself.</span></div></li></ol>
+<h2 class="sec">While you’re here</h2><div class="menu more2"><button class="line" data-flow="${f.id}"><span class="g"><b>Add more apps</b><span class="s mut">Send your posts to even more places</span></span><span class="chev" aria-hidden="true">›</span></button>${f.old ? '' : `<button class="line" data-flow="${f.id}"><span class="g"><b>Send your old posts too</b><span class="s mut">A few a day until they’re all up</span></span><span class="chev" aria-hidden="true">›</span></button>`}<button class="line" id="how"><span class="g"><b>How it works</b><span class="s mut">A quick look around</span></span><span class="chev" aria-hidden="true">›</span></button></div>`; };
+const nth = n => `<p class="nth">${n} of ${me.pay && !me.plan ? 3 : 2}</p>`;
 
 // Everything you add or change opens over the page you're on.
 const SHEETS = {
@@ -178,7 +190,7 @@ ${words !== null ? `${end('resave', 'Save', words.trim())}` : `<div class="act2"
   quit: () => me.plan ? ['Cancel your plan?', `<p class="mut">You’ve paid through ${day(me.plan.to)}, so everything keeps posting until then. After that, your posts stop going out. Your accounts and workflows stay saved in case you come back.</p>${end('shut2', 'Keep my plan', true)}<button class="lk bad" id="quitgo" ${busy ? 'disabled' : ''}>Cancel it</button>`, 'id="bk" data-back="plan"'] : null,
   more: () => { const k = sheet.slice(5), p = me.plan, to = me.plans[ORDER.find(x => me.plans[x].per > (p?.per ?? 0))]; if (!p || !to) return null;
     return [`Another ${APPS[k]}?`, `<div class="duo">${ap(k)}<b>+</b>${ap(k)}</div><p class="mut">Your plan has ${p.per === 1 ? 'one account' : p.per + ' accounts'} on each app. For $${p.yearly ? to.year : to.price} ${per(p.yearly)} you get ${to.per > 99 ? 'unlimited accounts' : `up to ${to.per} on each`}.</p>${end('swap', 'See plans', true)}<button class="lk" id="shut2">Not now</button>`]; },
-  you: () => ['You', `<p class="mut">${esc(me.email)}</p>${meter()}<div class="menu">${me.pay && me.plan ? `<button class="line" id="plan"><b class="g">Your plan</b><span class="mut">${me.plan.id === 'free' ? 'Free' : `$${me.plan.price} ${per(me.plan.yearly)}`}</span><span class="chev" aria-hidden="true">›</span></button>` : ''}<a class="line" href="mailto:hello@acrosspost.com"><b class="g">Get help</b></a><a class="line" href="${link('/terms')}"><b class="g">Terms</b></a><a class="line" href="${link('/privacy')}"><b class="g">Privacy</b></a><button class="line" id="out"><b class="g">Sign out</b></button><button class="line bad" id="wipe"><b>${sure === 'wipe' ? me.plan?.price && me.plan.id !== 'free' ? 'Tap again to delete everything and end your plan' : 'Tap again to delete everything' : 'Delete my account and data'}</b></button></div>`],
+  you: () => ['You', `<p class="mut">${esc(me.email)}</p>${meter()}<div class="menu">${me.pay && me.plan ? `<button class="line" id="plan"><b class="g">Your plan</b><span class="mut">${me.plan.id === 'free' ? 'Free' : `$${me.plan.price} ${per(me.plan.yearly)}`}</span><span class="chev" aria-hidden="true">›</span></button>` : ''}${me.flows.length ? '<button class="line" id="how"><b class="g">How it works</b></button>' : ''}<a class="line" href="mailto:hello@acrosspost.com"><b class="g">Get help</b></a><a class="line" href="${link('/terms')}"><b class="g">Terms</b></a><a class="line" href="${link('/privacy')}"><b class="g">Privacy</b></a><button class="line" id="out"><b class="g">Sign out</b></button><button class="line bad" id="wipe"><b>${sure === 'wipe' ? me.plan?.price && me.plan.id !== 'free' ? 'Tap again to delete everything and end your plan' : 'Tap again to delete everything' : 'Delete my account and data'}</b></button></div>`],
 };
 function open(name) { into = ''; if (!sheet) { sure = ''; $('#toast').hidden = true; } sheet = name; draw(); $('#sheet').scrollTop = 0; }
 function shut() { if (busy) return; sheet = ''; seeing = null; sure = ''; if (me && !setting()) make = null; $('#dlg').close(); document.body.append($('#toast')); draw(); watch(); }
@@ -196,6 +208,7 @@ const PAGES = {
   home() {
     if (!me.flows.length && !me.jobs.length) return `<h1>Let’s get you <em>set up</em></h1><p class="mut lead">Two quick questions, then we take it from there.</p><button class="btn go" style="margin-top:26px" id="resume">Start</button>`;
     if (needs()) return picker();
+    if (nobodyYet()) return begin();
     const waits = me.jobs.filter(j => ['ready', 'check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
       need = waits.filter(j => same(j)[0] === j), on = me.flows.filter(f => f.active);
     const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v));
@@ -271,9 +284,10 @@ document.addEventListener('input', e => { if (e.target.id === 'code' && !mailTo.
 let hail = '', yay; const cheer = async k => { yay ??= await import('./yay.js').catch(() => null); if (!yay) return toast('You’re in'); hail = k; page = 'home'; sheet = ''; $('#toast').hidden = true; draw(); scrollTo(0, 0); };
 function draw() {
   const focus = document.activeElement?.id, first = me && setting(), dlg = $('#dlg');
-  $('#tabs').hidden = $('#hd').hidden = !me || first || !!hail; $('#you').textContent = me ? me.email[0].toUpperCase() : '';
+  $('#tabs').hidden = $('#hd').hidden = !me || first || !!hail || tour !== null; $('#you').textContent = me ? me.email[0].toUpperCase() : '';
   for (const a of $('#tabs').children) a.hash === '#' + (page === 'flow' ? 'workflows' : page) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  if (me && hail) { if ($('.yay')?.dataset.k !== hail) $('#view').innerHTML = yay.page(hail, me.plans[hail].price, me.plan?.yearly && me.plans[hail].year, '<div class="end"><button class="btn" id="letsgo">Let’s go</button></div>'); }
+  if (me && tour !== null && !hail) $('#view').innerHTML = tourJs.page(tour, tourFor());
+  else if (me && hail) { if ($('.yay')?.dataset.k !== hail) $('#view').innerHTML = yay.page(hail, me.plans[hail].price, me.plan?.yearly && me.plans[hail].year, '<div class="end"><button class="btn" id="letsgo">Let’s go</button></div>'); }
   else $('#view').innerHTML = me === null ? '<p class="mut">Can’t reach Acrosspost. Trying again…</p>' : first ? setup() : me ? PAGES[page]()
     : hello();
   const s = me && sheet && SHEETS[sheet.split(':')[0]](); if (!s) sheet = '';
@@ -288,7 +302,7 @@ async function doing(name, fn) { busy = name; draw(); try { await fn(); } catch 
 const twice = (k, fn) => { if (sure === k) { sure = ''; return fn(); } sure = k; draw(); setTimeout(() => { if (sure === k) { sure = ''; draw(); } }, 4000); };
 const said = r => toast(r.state === 'done' ? 'Posted' : r.note ?? 'On its way');
 
-const turn = to => { at = to.startsWith('flow-') ? to.slice(5) : ''; page = at ? 'flow' : PAGES[to] && to !== 'flow' ? to : 'home'; if (busy) return; hail = ''; make = null; sheet = ''; draw(); scrollTo(0, 0); }, top = () => { draw(); scrollTo(0, 0); };
+const turn = to => { at = to.startsWith('flow-') ? to.slice(5) : ''; page = at ? 'flow' : PAGES[to] && to !== 'flow' ? to : 'home'; if (busy) return; hail = ''; tour = null; make = null; sheet = ''; draw(); scrollTo(0, 0); }, top = () => { draw(); scrollTo(0, 0); };
 // After an account is connected, pick up right where the person was.
 function joined(b, i) {
   if (!b || !me) return; into = ''; if (b.make) { make = b.make; tidyMake(); }
@@ -311,7 +325,7 @@ const blankPost = () => ({ to: [], caption: '', opts: {} });
 async function save() { // turns a workflow on, or keeps the changes to one
   const { id, ...f } = make, first = setting(); let ok;
   await doing('x', async () => { await call(id ? 'flows/' + id : 'flows', id ? 'PATCH' : 'POST', { ...f, auto: alone() }); ok = 1; sheet = ''; make = null; page = first ? 'home' : id && at ? 'flow' : 'workflows'; skipped = true; if (!TRY) mem.set('skip', '1'); });
-  if (ok) { if (first) scrollTo(0, 0); if (id || !needs()) toast(id ? 'Saved' : 'It’s on'); }
+  if (ok) { if (first) scrollTo(0, 0); if (first && !needs() && nobodyYet() && !toured) void guide(); else if (id || !needs()) toast(id ? 'Saved' : 'It’s on'); }
 }
 document.addEventListener('click', e => {
   if (e.target === $('#dlg')) return shut();
@@ -340,11 +354,14 @@ document.addEventListener('click', e => {
   else if (d.back) open(d.back);
   else if (d.plan) { want = d.plan; draw(); }
   else if (d.term) { yearly = d.term === 'year'; if (sheet && want === me.plan?.id && yearly === me.plan.yearly && !me.plan.next) want = ''; draw(); }
-  else if (i === 'pay') doing('pay', () => pays('plan', { to: want, year: yearly }));
+  else if (i === 'pay') { const w = want; doing('pay', () => pays('plan', { to: w, year: yearly })).then(() => TRY && cheer(w)); } // really, Stripe's page opens here
   else if (i === 'plan' || i === 'swap' || i === 'quit') { want = ''; yearly = !!me.plan?.yearly; open(i); }
   else if (i === 'shut2') shut();
   else if (i === 'swapgo') { const w = want, p = me.plan, had = p.id, same = w === had && yearly === p.yearly, wait = waits(p); doing('pay', async () => { await pays('plan', { to: w, year: yearly }); want = ''; if (ORDER.indexOf(w) > ORDER.indexOf(had)) return cheer(w); sheet = 'plan'; toast(same ? 'You’re staying on this plan' : !wait ? 'You’re on the yearly plan' : p.yearly ? `You’ll switch on ${day(p.to)}` : 'Your price drops next month'); }); }
-  else if (i === 'letsgo') turn('home');
+  else if (i === 'letsgo') { turn('home'); if (nobodyYet() && !toured) void guide(); }
+  else if (i === 'how') void guide();
+  else if (i === 'tnext') { if (++tour >= tourJs.STEPS) turn('home'); else top(); }
+  else if (i === 'tskip') turn('home');
   else if (i === 'keep' || i === 'quitgo') doing('pay', async () => { await call(i === 'keep' ? 'plan/keep' : 'plan/stop', 'POST'); sheet = 'plan'; toast(i === 'keep' ? 'You’re keeping your plan' : 'Canceled. You won’t be charged again'); });
   else if (i === 'card') doing('pay', () => pays('plan/card'));
   else if (i === 'mk') { make = fresh(); open('src'); }
@@ -445,7 +462,7 @@ setInterval(fresher, 15e3);
 let built; async function newest() {
   if (TRY || document.hidden) return;
   const t = await fetch('/app.js', { method: 'HEAD', cache: 'no-store' }).then(r => r.ok ? r.headers.get('etag')?.replace('W/', '') : null, () => null); if (!t) return;
-  if (t !== (built ??= t) && !busy && !sheet && !make && !sure && !hail && !shots.length && !(me === false && (way || mailTo))) location.reload();
+  if (t !== (built ??= t) && !busy && !sheet && !make && !sure && !hail && tour === null && !shots.length && !(me === false && (way || mailTo))) location.reload();
 }
 void newest(); setInterval(newest, 3e5); document.addEventListener('visibilitychange', newest);
 note(); { const h = location.hash.slice(1); if (h.startsWith('flow-')) { at = h.slice(5); page = 'flow'; } else if (PAGES[h] && h !== 'flow') page = h; }
