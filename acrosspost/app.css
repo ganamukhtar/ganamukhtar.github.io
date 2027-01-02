@@ -21,7 +21,7 @@ textarea{width:100%;border-radius:18px;border:1px solid var(--line);background:v
 .cks{display:flex;flex-wrap:wrap;gap:0 24px}.ck{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}.ck small{display:block;color:var(--mut)}.ck:disabled{opacity:.5;cursor:default}
 .ck i{width:22px;height:22px;flex:none;border:2px solid var(--mut);border-radius:7px;display:grid;place-items:center}.ck[aria-checked=true] i{background:var(--bar);border-color:var(--bar)}.ck[aria-checked=true] i::after{content:'';width:5px;height:10px;border:solid #fff;border-width:0 2.500px 2.500px 0;transform:translateY(-1px) rotate(45deg)}
 
-.went{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}.went>*{display:flex;align-items:center;gap:7px;min-height:36px;font-size:14px;font-weight:500}.went a{display:flex;align-items:center;min-height:36px;text-underline-offset:3px}.went .ap{width:22px;height:22px}
+.went{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}.went>*{display:flex;align-items:center;gap:7px;min-height:36px;font-size:14px;font-weight:500}.went a{display:flex;align-items:center;min-height:36px;text-underline-offset:3px}.went .ap{width:22px;height:22px}.went .btn{margin:6px 0;min-height:40px;text-decoration:none}
 .note a{color:inherit;font-weight:600}
 
 .tabs{width:max-content}.tabs a{padding:0 20px}

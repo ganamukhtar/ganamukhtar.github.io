@@ -73,10 +73,12 @@ function job(j) {
 
 const leaving = j => j.state === 'queued' && j.due <= Date.now() + 6e4 && !!acc(j.account)?.ok; // goes by itself in a moment
 const held = j => j.state === 'queued' && !leaving(j), how = j => !held(j) ? STATE[j.state] : acc(j.account)?.ok ? 'Trying again soon' : 'Needs connecting again';
+// An app that signed them out gets a button that goes straight to signing in again.
+const cut = j => ['queued', 'getting'].includes(j.state) && acc(j.account)?.ok === 0 && me.ready[j.app];
 function post(all) { // one row for each post, with every app it went to
   const j = all[0], due = all.filter(x => held(x) && acc(x.account)?.ok), done = all.filter(x => x.state === 'done'), off = busy === j.video ? 'disabled' : '';
   const line = done.length ? sentTo(done.map(x => x.app)) + ' ' + when(Math.max(...done.map(x => x.done))).replace('Just', 'just') : '';
-  return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3>${line ? `<span class="s mut">${esc(line)}</span>` : ''}<div class="went">${all.map(x => { const done = x.state === 'done', to = done && !/^You deleted/.test(x.note ?? '') && (web(x.link) || web(acc(x.account)?.page)); return `<span title="${esc(x.note ?? '')}">${ap(x.app)}<span>${done ? esc(x.note || sentTo([x.app])) : how(x)}</span>${to ? `<a href="${to}" target="_blank" rel="noopener" aria-label="See it on ${APPS[x.app]}">See it</a>` : ''}</span>`; }).join('')}</div></div>${due.length ? `<div class="act"><button class="btn sm alt" data-now="${j.video}" ${off}>${off ? 'Sending' : 'Send now'}</button></div>` : ''}</div>`;
+  return `<div class="job">${pic(j)}<div><h3>${title(j)}</h3>${line ? `<span class="s mut">${esc(line)}</span>` : ''}<div class="went">${all.map(x => { const done = x.state === 'done', to = done && !/^You deleted/.test(x.note ?? '') && (web(x.link) || web(acc(x.account)?.page)); return `<span title="${esc(x.note ?? '')}">${ap(x.app)}${cut(x) ? `<a class="btn sm" href="/connect/${x.app}" data-again>Reconnect ${APPS[x.app]}</a>` : `<span>${done ? esc(x.note || sentTo([x.app])) : how(x)}</span>`}${to ? `<a href="${to}" target="_blank" rel="noopener" aria-label="See it on ${APPS[x.app]}">See it</a>` : ''}</span>`; }).join('')}</div></div>${due.length ? `<div class="act"><button class="btn sm alt" data-now="${j.video}" ${off}>${off ? 'Sending' : 'Send now'}</button></div>` : ''}</div>`;
 }
 
 // One grid for picking apps, used everywhere. An app that isn't connected yet is a link to connect it.
@@ -197,22 +199,23 @@ function shut() { if (busy) return; sheet = ''; seeing = null; sure = ''; if (me
 $('#dlg').addEventListener('close', () => { if (sheet && !busy && !$('#dlg').open) shut(); });
 $('#dlg').addEventListener('cancel', e => { e.preventDefault(); shut(); });
 
-const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'sending'].includes(j.state)).length; return `<div class="used"><div class="bar-row s"><b>${many(me.used, 'post')} this month</b><span class="mut">${line ? many(line, 'post') + ' sending' : ''}</span></div></div>`; };
+const meter = () => { const line = me.jobs.filter(j => ['queued', 'getting', 'sending'].includes(j.state) && !cut(j)).length; return `<div class="used"><div class="bar-row s"><b>${many(me.used, 'post')} this month</b><span class="mut">${line ? many(line, 'post') + ' sending' : ''}</span></div></div>`; };
 // What belongs to one workflow: posts from its account, on the apps it sends to.
 let at = ''; const inside = (f, j) => j.src === f.src && f.dests.includes(j.account), needy = j => ['ready', 'check', 'file', 'failed'].includes(j.state), waitsIn = f => me.jobs.filter(j => inside(f, j) && needy(j)), goes = f => f.dests.map(acc).filter(Boolean);
 let old = {}; const askOld = f => { if (TRY || old[f.id]?.at > Date.now() - 6e4) return; old[f.id] = { l: [], ...old[f.id], at: Date.now() }; call('flows/' + f.id).then(d => { old[f.id].l = d.jobs; if (page === 'flow' && at === f.id) draw(); }, () => {}); };
 const groups = (f, all) => { const l = [...me.jobs, ...(all ? (old[f.id]?.l ?? []).filter(x => !me.jobs.some(j => j.id === x.id)) : [])].filter(j => inside(f, j) && !needy(j)); return [...new Set(l.map(j => j.video))].map(v => l.filter(j => j.video === v)); };
 const trail = f => `${ap(acc(f.src)?.app ?? 'ig')}<span aria-hidden="true">→</span>${goes(f).map(a => ap(a.app)).join('')}`, named = f => `${acc(f.src)?.name ?? 'Instagram'} to ${and(goes(f).map(label))}`;
-const lately = l => { const t = Math.max(0, ...l.flat().map(j => j.done ?? 0)); return l.flat().some(j => ['queued', 'getting', 'sending'].includes(j.state)) ? 'Sending a new post' : t ? `Last post ${when(t).replace('Just', 'just')}` : 'Waiting for your next post'; };
+const lately = l => { const t = Math.max(0, ...l.flat().map(j => j.done ?? 0)); return l.flat().some(j => ['queued', 'getting', 'sending'].includes(j.state) && !cut(j)) ? 'Sending a new post' : t ? `Last post ${when(t).replace('Just', 'just')}` : 'Waiting for your next post'; };
 const PAGES = {
   home() {
     if (!me.flows.length && !me.jobs.length) return `<h1>Let’s get you <em>set up</em></h1><p class="mut lead">Two quick questions, then we take it from there.</p><button class="btn go" style="margin-top:26px" id="resume">Start</button>`;
     if (needs()) return picker();
     if (nobodyYet()) return begin();
     const waits = me.jobs.filter(j => ['ready', 'check', 'file', 'failed'].includes(j.state)), rest = me.jobs.filter(j => !waits.includes(j)),
-      need = waits.filter(j => same(j)[0] === j), on = me.flows.filter(f => f.active);
+      need = waits.filter(j => same(j)[0] === j), on = me.flows.filter(f => f.active),
+      off = [...new Set(me.accounts.filter(a => !a.ok && me.ready[a.app] && (on.some(f => f.src === a.id || f.dests.includes(a.id)) || me.jobs.some(j => j.account === a.id && cut(j)))).map(a => a.app))]; // signed out, and something needs it
     const n = need.length, posts = [...new Set(rest.map(j => j.video))].map(v => rest.filter(j => j.video === v));
-    return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : on.length ? 'Nothing needs you right now. New posts show up here by themselves.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>
+    return `<h1>${on.length ? 'Go create. <em>We’re on it.</em>' : 'Nothing is <em>running yet</em>'}</h1><p class="mut lead">${n ? `${many(n, 'post')} ${n === 1 ? 'needs' : 'need'} you.` : off.length ? `${and(off.map(k => APPS[k]))} got disconnected. Reconnect ${off.length > 1 ? 'them' : 'it'} and we’ll take it from there.` : on.length ? 'Nothing needs you right now. New posts show up here by themselves.' : 'Turn on a workflow and we’ll pick up your new posts.'}</p>${off.filter(k => !me.jobs.some(j => j.app === k && cut(j))).map(k => `<p style="margin-top:14px"><a class="btn sm" href="/connect/${k}" data-again>Reconnect ${APPS[k]}</a></p>`).join('')}
 ${me.late ? `<div class="late"><p><b>Your last payment didn’t go through.</b><br>Update your card to keep posting.</p><button class="btn sm" id="card" ${busy ? 'disabled' : ''}>Update my card</button></div>` : ''}${on.length ? '' : '<a class="btn go" style="margin-top:22px" href="#workflows">Go to workflows</a>'}
 ${n ? `<h2 class="sec">Needs you</h2>${need.map(job).join('')}` : ''}
 <h2 class="sec">Posts</h2>${posts.slice(0, 90).map(post).join('') || '<p class="mut">Your next post will show up here.</p>'}${meter()}`;
@@ -307,7 +310,7 @@ const turn = to => { at = to.startsWith('flow-') ? to.slice(5) : ''; page = at ?
 function joined(b, i) {
   if (!b || !me) return; into = ''; if (b.make) { make = b.make; tidyMake(); }
   if (i && make && (b.at === 'src' || b.at === 'setup' && !make.src)) { if (me.starts.includes(acc(i).app)) make.src = i; } else if (i && make && !make.dests.includes(i) && i !== make.src) make.dests.push(i);
-  if (b.at === 'look') { page = 'home'; void look(b.look.id, b.look); } else if (b.at === 'src' || b.at === 'flow') { page = 'workflows'; sheet = make?.src ? 'flow' : 'src'; } else if (b.at === 'tikflow') { page = 'workflows'; sheet = make && isTT(make.dests).length ? 'tikflow' : 'src'; make ??= fresh(); } else if (b.at === 'post' || b.at === 'tikpost') { page = 'home'; add ??= blankPost(); add.to = add.to.filter(x => acc(x)?.ok); if (i && b.at === 'tikpost' && !add.to.includes(i)) add.to.push(i); sheet = b.at === 'tikpost' && shots.length && isTT(add.to).length ? 'tikpost' : 'post'; } else if (b.at !== 'setup') page = 'accounts';
+  if (b.at === 'look') { page = 'home'; void look(b.look.id, b.look); } else if (b.at === 'src' || b.at === 'flow') { page = 'workflows'; sheet = make?.src ? 'flow' : 'src'; } else if (b.at === 'tikflow') { page = 'workflows'; sheet = make && isTT(make.dests).length ? 'tikflow' : 'src'; make ??= fresh(); } else if (b.at === 'post' || b.at === 'tikpost') { page = 'home'; add ??= blankPost(); add.to = add.to.filter(x => acc(x)?.ok); if (i && b.at === 'tikpost' && !add.to.includes(i)) add.to.push(i); sheet = b.at === 'tikpost' && shots.length && isTT(add.to).length ? 'tikpost' : 'post'; } else if (b.at !== 'setup') page = !b.at && b.from === 'home' ? 'home' : 'accounts';
   if (i && b.at !== 'setup') toast(TRY ? 'Connected as a sample' : 'Connected');
 }
 // Shows a workflow's post before it goes to TikTok. `kept` is what they had typed before connecting again.
@@ -333,7 +336,7 @@ document.addEventListener('click', e => {
   if (to[0] === '#') { e.preventDefault(); try { history.pushState(null, '', to); } catch {} return turn(to.slice(1)); }
   if (to.startsWith('/connect/') && me) {
     if (me.pay && full(to.slice(9)) && !('again' in a.dataset)) { e.preventDefault(); return open('more:' + to.slice(9)); }
-    const b = { look: seeing && { id: seeing.id, caption: seeing.caption, opts: seeing.opts }, at: setting() ? 'setup' : sheet.startsWith('add:') ? sheet.slice(4) : sheet.split(':')[0], make: make && { ...make }, app: to.slice(9), had: me.accounts.filter(x => x.ok && !tk[x.id]?.again).map(x => x.id) };
+    const b = { look: seeing && { id: seeing.id, caption: seeing.caption, opts: seeing.opts }, at: setting() ? 'setup' : sheet.startsWith('add:') ? sheet.slice(4) : sheet.split(':')[0], make: make && { ...make }, app: to.slice(9), from: page, had: me.accounts.filter(x => x.ok && !tk[x.id]?.again).map(x => x.id) };
     if (!TRY) { keepFor.set(b); if (!shots.length || !['post', 'tikpost'].includes(b.at)) return; e.preventDefault(); return void draft.set({ add, files: shots }).finally(() => { location.href = to; }); }
     e.preventDefault(); if (busy) return; a.classList.add('wait'); busy = 'join'; return void TRY('connect/' + b.app, 'POST').then(async i => { busy = ''; await load(); if (!['src', 'flow', 'post'].includes(b.at)) sheet = ''; joined(b, i); draw(); });
   }
